@@ -15,6 +15,13 @@ def get_app_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def get_bundle_dir() -> Path:
+    """Return directory containing bundled read-only resources (e.g. ui/)."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS).resolve()
+    return get_app_dir()
+
+
 @dataclass(frozen=True)
 class PortablePaths:
     """All directories and files used by the application, rooted at app_dir."""
@@ -33,6 +40,10 @@ class PortablePaths:
     @classmethod
     def create(cls, base_dir: Path | None = None) -> "PortablePaths":
         app_dir = (base_dir or get_app_dir()).resolve()
+        bundle_dir = (base_dir or get_bundle_dir()).resolve()
+        ui_dir = bundle_dir / "ui"
+        if not ui_dir.exists():
+            ui_dir = app_dir / "ui"
         data_dir = app_dir / "data"
         cache_dir = data_dir / "cache"
         configs_cache_dir = cache_dir / "configs"
@@ -42,7 +53,7 @@ class PortablePaths:
 
         instance = cls(
             app_dir=app_dir,
-            ui_dir=app_dir / "ui",
+            ui_dir=ui_dir,
             data_dir=data_dir,
             settings_file=data_dir / "settings.json",
             cache_dir=cache_dir,

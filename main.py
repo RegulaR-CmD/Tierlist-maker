@@ -49,7 +49,7 @@ def main() -> None:
         win_w, win_h, win_x, win_y = 1200, 800, None, None
 
     window = webview.create_window(
-        title="Tier List Maker",
+        title="Tierlist Maker",
         url=index_file.as_uri(),
         js_api=api,
         width=win_w,

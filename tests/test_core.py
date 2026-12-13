@@ -144,3 +144,25 @@ def test_min_row_length_one_is_supported(tmp_path: Path) -> None:
     assert saved["itemsPerRow"] == 1
     assert storage.load_settings()["itemsPerRow"] == 1
 
+
+def test_frozen_meipass_resolves_ui_separately_from_data(tmp_path: Path, monkeypatch) -> None:
+    import sys
+    from app.paths import get_app_dir, get_bundle_dir
+
+    exe_dir = tmp_path / "DistApp"
+    internal_dir = exe_dir / "_internal"
+    (internal_dir / "ui").mkdir(parents=True)
+    fake_exe = exe_dir / "Tierlist Maker.exe"
+    fake_exe.write_bytes(b"")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(internal_dir), raising=False)
+    monkeypatch.setattr(sys, "executable", str(fake_exe))
+
+    assert get_app_dir() == exe_dir.resolve()
+    assert get_bundle_dir() == internal_dir.resolve()
+    paths = PortablePaths.create()
+    assert paths.ui_dir == (internal_dir / "ui").resolve()
+    assert paths.data_dir == (exe_dir / "data").resolve()
+
+
