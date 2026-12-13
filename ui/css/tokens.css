@@ -1,0 +1,122 @@
+/* Design tokens for Light and Dark themes.
+ * UI chrome uses gentle rounded corners (--radius-ui-*).
+ * Tier list and its elements strictly keep sharp corners (--radius-tier: 0px).
+ */
+
+:root {
+  /* Typography */
+  --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+
+  /* UI Radii (smooth, slightly rounded) */
+  --radius-ui-xs: 5px;
+  --radius-ui-sm: 8px;
+  --radius-ui-md: 11px;
+  --radius-ui-lg: 15px;
+  --radius-pill: 999px;
+
+  /* Tier list Radii (strictly unrounded per specification) */
+  --radius-tier: 0px;
+
+  /* Tier Grid Geometry */
+  --tier-label-width: 118px;
+  --tier-item-size: 88px;
+  --items-per-row: 8;
+
+  /* Motion */
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 140ms var(--ease-smooth);
+  --transition-smooth: 220ms var(--ease-smooth);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+}
+
+:root[data-theme="dark"] {
+  --bg-app: #0e1017;
+  --bg-surface: #161923;
+  --bg-elevated: #1d212e;
+  --bg-panel: #141720;
+  --bg-hover: #252a3a;
+  --bg-active: #2e3448;
+  --bg-input: #10131b;
+  --bg-backdrop: rgba(6, 8, 14, 0.72);
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-focus: #7c82ff;
+
+  --text-primary: #eef1f8;
+  --text-secondary: #9da7be;
+  --text-muted: #6e7891;
+  --text-on-accent: #ffffff;
+
+  --accent-primary: #6366f1;
+  --accent-hover: #7578f8;
+  --accent-subtle: rgba(99, 102, 241, 0.16);
+
+  --success: #22c55e;
+  --success-subtle: rgba(34, 197, 94, 0.16);
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-subtle: rgba(239, 68, 68, 0.16);
+
+  /* Tier List Specific Tokens */
+  --tier-board-bg: #101219;
+  --tier-row-bg: #181b25;
+  --tier-border: #2a2f3e;
+  --tier-drop-highlight: rgba(99, 102, 241, 0.12);
+  --tier-pool-bg: #141720;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.56);
+}
+
+:root[data-theme="light"] {
+  --bg-app: #f2f4f8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f7f8fc;
+  --bg-panel: #ffffff;
+  --bg-hover: #e9edf5;
+  --bg-active: #dfe4f0;
+  --bg-input: #f0f2f7;
+  --bg-backdrop: rgba(15, 23, 42, 0.45);
+
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --border-focus: #4f46e5;
+
+  --text-primary: #131826;
+  --text-secondary: #535e78;
+  --text-muted: #7f89a1;
+  --text-on-accent: #ffffff;
+
+  --accent-primary: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-subtle: rgba(79, 70, 229, 0.11);
+
+  --success: #16a34a;
+  --success-subtle: rgba(22, 163, 74, 0.12);
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-subtle: rgba(220, 38, 38, 0.12);
+
+  /* Tier List Specific Tokens */
+  --tier-board-bg: #d7dde9;
+  --tier-row-bg: #f6f7fb;
+  --tier-border: #c5cde0;
+  --tier-drop-highlight: rgba(79, 70, 229, 0.1);
+  --tier-pool-bg: #ffffff;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.11);
+  --shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.18);
+}

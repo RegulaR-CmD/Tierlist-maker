@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tier List Maker</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-mark">TL</div>
+        <div class="brand-text">
+          <h1>Tier List Maker</h1>
+          <span>Портативный редактор тирлистов</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="stepper-group" title="Количество элементов в одной строке тира">
+          <span class="stepper-label">Длина строки:</span>
+          <div class="stepper-controls">
+            <button type="button" class="stepper-btn" id="rowLenDecBtn" aria-label="Уменьшить длину строки">−</button>
+            <input
+              type="number"
+              id="rowLenInput"
+              class="stepper-input"
+              min="2"
+              max="24"
+              value="8"
+              aria-label="Элементов в строке"
+            />
+            <button type="button" class="stepper-btn" id="rowLenIncBtn" aria-label="Увеличить длину строки">+</button>
+          </div>
+          <span class="stepper-label">эл.</span>
+        </div>
+
+        <button type="button" class="btn" id="openConfigsBtn">Конфигурации и кэш</button>
+        <button type="button" class="btn btn-primary" id="exportPngBtn">Экспорт PNG</button>
+        <button type="button" class="btn" id="themeToggleBtn" title="Переключить тему">
+          <span id="themeToggleIcon">🌙</span>
+          <span id="themeToggleLabel">Тёмная</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Workspace -->
+    <main class="workspace">
+      <!-- Tier List Board -->
+      <section class="board-section">
+        <div class="board-scroll-wrap">
+          <div id="tierBoard" class="tier-board" aria-label="Тирлист"></div>
+        </div>
+        <div class="board-footer-actions">
+          <button type="button" class="btn btn-sm" id="addTierBtn">+ Добавить тир</button>
+        </div>
+      </section>
+
+      <!-- Items Panel (under the tier list) -->
+      <section class="items-panel" id="itemsPanel" aria-label="Панель элементов">
+        <div class="items-panel-header">
+          <div class="items-panel-title-wrap">
+            <h2 class="items-panel-title">Панель элементов</h2>
+            <span class="badge" id="poolCountBadge">0</span>
+            <span class="items-panel-hint">Перетащите картинки сюда для быстрого добавления (центр-квадрат)</span>
+          </div>
+          <div class="items-panel-actions">
+            <button type="button" class="btn btn-sm" id="quickAddBtn">Быстрое добавление</button>
+            <button type="button" class="btn btn-sm btn-primary" id="normalAddBtn">Обычное добавление</button>
+          </div>
+        </div>
+
+        <div class="items-pool-dropzone" id="itemsPoolDropzone">
+          <div class="items-pool-grid" id="itemsPoolGrid" data-drop-zone="pool"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Tier Context Menu -->
+  <div class="context-menu" id="tierContextMenu" role="menu">
+    <button type="button" class="context-menu-item" data-action="edit">Редактировать название и фон</button>
+    <div class="context-menu-divider"></div>
+    <button type="button" class="context-menu-item" data-action="move-up">Переместить вверх</button>
+    <button type="button" class="context-menu-item" data-action="move-down">Переместить вниз</button>
+    <div class="context-menu-divider"></div>
+    <button type="button" class="context-menu-item" data-action="add-above">Добавить тир выше</button>
+    <button type="button" class="context-menu-item" data-action="add-below">Добавить тир ниже</button>
+    <button type="button" class="context-menu-item" data-action="clear-items">Очистить элементы строки</button>
+    <div class="context-menu-divider"></div>
+    <button type="button" class="context-menu-item is-danger" data-action="delete">Удалить тир</button>
+  </div>
+
+  <!-- Item Context Menu -->
+  <div class="context-menu" id="itemContextMenu" role="menu">
+    <button type="button" class="context-menu-item" data-action="return-to-pool">Вернуть в панель элементов</button>
+    <button type="button" class="context-menu-item" data-action="duplicate">Дублировать элемент</button>
+    <div class="context-menu-divider"></div>
+    <button type="button" class="context-menu-item is-danger" data-action="delete-item">Удалить элемент</button>
+  </div>
+
+  <!-- Tier Edit / Create Modal -->
+  <div class="modal-backdrop" id="tierModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tierModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="tierModalTitle">Настройка тира</h3>
+        <button type="button" class="modal-close" data-close-modal="tierModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-inline" style="justify-content: space-between; align-items: center;">
+          <div class="field" style="flex: 1;">
+            <label class="field-label" for="tierNameInput">Название тира</label>
+            <textarea id="tierNameInput" class="textarea" rows="2" placeholder="Например: S"></textarea>
+          </div>
+          <div class="field" style="align-items: center;">
+            <span class="field-label">Превью</span>
+            <div class="tier-preview-box" id="tierColorPreview">S</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">Цвет фона тира</label>
+          <div class="color-picker-wrap">
+            <input type="color" id="tierColorInput" class="color-input" value="#FF7F7F" />
+            <input type="text" id="tierColorHexInput" class="input" value="#FF7F7F" style="max-width: 120px;" />
+          </div>
+          <div class="swatch-row" id="tierColorSwatches"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="tierModalBackdrop">Отмена</button>
+        <button type="button" class="btn btn-primary" id="saveTierModalBtn">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Normal Add Item Editor Modal -->
+  <div class="modal-backdrop" id="itemEditorBackdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="itemEditorTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="itemEditorTitle">Обычное добавление элемента</h3>
+        <button type="button" class="modal-close" data-close-modal="itemEditorBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="editor-layout">
+          <!-- Left: Crop Frame Stage & Result Preview -->
+          <div class="editor-left">
+            <div class="editor-toolbar">
+              <button type="button" class="btn btn-sm btn-primary" id="editorPickImgBtn">Выбрать изображение</button>
+              <button type="button" class="btn btn-sm" id="editorClearImgBtn">Без изображения</button>
+              <button type="button" class="btn btn-sm" id="editorCenterCropBtn">По центру</button>
+              <button type="button" class="btn btn-sm" id="editorMaxCropBtn">Макс. квадрат</button>
+            </div>
+
+            <div class="crop-stage-wrap" id="cropStageWrap">
+              <canvas id="cropStageCanvas"></canvas>
+              <div class="crop-empty-hint" id="cropEmptyHint">
+                <strong>Выберите изображение или перетащите его сюда</strong>
+                <span>Можно двигать квадратную рамку мышкой или менять координаты справа</span>
+              </div>
+            </div>
+
+            <div class="preview-strip">
+              <div class="result-preview-frame" id="resultPreviewFrame" title="Перетащите текст мышкой прямо здесь">
+                <canvas id="resultPreviewCanvas" width="160" height="160"></canvas>
+              </div>
+              <div class="preview-meta">
+                <strong>Итоговый элемент (160×160 px)</strong>
+                <span>Все элементы приводятся к единому квадратному размеру без скругления.</span>
+                <span>Если добавлен текст — его можно перетаскивать прямо по квадрату превью.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Background, Crop Coordinates & Text Overlay Settings -->
+          <div class="editor-right">
+            <!-- Item Background -->
+            <div class="panel-card">
+              <h4 class="panel-card-title">Фон элемента</h4>
+              <label class="toggle-row">
+                <span class="field-label" style="margin: 0;">Прозрачный фон</span>
+                <span class="toggle-switch">
+                  <input type="checkbox" id="editorBgTransparent" />
+                  <span class="toggle-slider"></span>
+                </span>
+              </label>
+              <div class="color-picker-wrap" id="editorBgColorWrap">
+                <input type="color" id="editorBgColor" class="color-input" value="#1e222e" />
+                <div class="swatch-row" id="editorBgSwatches"></div>
+              </div>
+            </div>
+
+            <!-- Crop Coordinates -->
+            <div class="panel-card">
+              <h4 class="panel-card-title">Рамка обрезания (квадрат)</h4>
+              <div class="grid-3">
+                <div class="field">
+                  <label class="field-label" for="cropXInput">X</label>
+                  <input type="number" id="cropXInput" class="input" min="0" value="0" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="cropYInput">Y</label>
+                  <input type="number" id="cropYInput" class="input" min="0" value="0" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="cropSizeInput">Размер</label>
+                  <input type="number" id="cropSizeInput" class="input" min="16" value="160" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Text Overlay -->
+            <div class="panel-card">
+              <h4 class="panel-card-title">Текст поверх изображения</h4>
+              <div class="field">
+                <textarea id="editorTextInput" class="textarea" rows="2" placeholder="Введите текст (необязательно)..."></textarea>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="editorFontFamily">Шрифт / стиль</label>
+                  <select id="editorFontFamily" class="select">
+                    <option value="Inter, Segoe UI, Arial, sans-serif">Sans-serif (Обычный)</option>
+                    <option value="Impact, Arial Black, sans-serif">Impact / Жирный плакатный</option>
+                    <option value="Georgia, Times New Roman, serif">Serif (С засечками)</option>
+                    <option value="Consolas, Courier New, monospace">Monospace (Моноширинный)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="editorFontSize">Размер шрифта</label>
+                  <div class="row-inline" style="flex-wrap: nowrap;">
+                    <input type="number" id="editorFontSize" class="input" min="10" max="72" value="24" />
+                    <button type="button" class="style-toggle-btn" id="editorBoldBtn" title="Жирный">B</button>
+                    <button type="button" class="style-toggle-btn" id="editorItalicBtn" title="Курсив" style="font-style: italic;">I</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label">Цвет текста</label>
+                  <div class="color-picker-wrap">
+                    <input type="color" id="editorTextColor" class="color-input" value="#ffffff" />
+                    <input type="text" id="editorTextColorHex" class="input" value="#ffffff" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label">Цвет обводки</label>
+                  <div class="color-picker-wrap">
+                    <input type="color" id="editorStrokeColor" class="color-input" value="#000000" />
+                    <input type="text" id="editorStrokeColorHex" class="input" value="#000000" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="editorStrokeWidth">Обводка: <span id="editorStrokeWidthVal">3</span> px</label>
+                  <input type="range" id="editorStrokeWidth" class="range-input" min="0" max="14" value="3" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="editorTextOpacity">Прозрачность: <span id="editorTextOpacityVal">100</span>%</label>
+                  <input type="range" id="editorTextOpacity" class="range-input" min="0" max="100" value="100" />
+                </div>
+              </div>
+
+              <div class="row-inline">
+                <span class="field-label" style="margin: 0;">Позиция:</span>
+                <button type="button" class="btn btn-sm" data-text-pos="top">Сверху</button>
+                <button type="button" class="btn btn-sm" data-text-pos="center">По центру</button>
+                <button type="button" class="btn btn-sm" data-text-pos="bottom">Снизу</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="itemEditorBackdrop">Отмена</button>
+        <button type="button" class="btn btn-primary" id="editorAddItemBtn">Добавить в панель</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Configurations & Cache Modal -->
+  <div class="modal-backdrop" id="configModalBackdrop">
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="configModalTitle">Конфигурации и кэш тирлиста</h3>
+        <button type="button" class="modal-close" data-close-modal="configModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-card">
+          <h4 class="panel-card-title">Создать / экспортировать конфигурацию</h4>
+          <div class="field">
+            <label class="field-label" for="configNameInput">Название конфигурации</label>
+            <input type="text" id="configNameInput" class="input" placeholder="Например: Мои любимые игры" />
+          </div>
+
+          <label class="toggle-row">
+            <div>
+              <div style="font-weight: 600; font-size: 13px;">Сохранять с расставленными по тирам элементами</div>
+              <div class="items-panel-hint">Если выключено — сохраняются тиры, их фоны и список элементов в панели</div>
+            </div>
+            <span class="toggle-switch">
+              <input type="checkbox" id="includePlacementsToggle" checked />
+              <span class="toggle-slider"></span>
+            </span>
+          </label>
+
+          <div class="row-inline">
+            <button type="button" class="btn btn-primary" id="saveConfigToCacheBtn">Сохранить в кэш</button>
+            <button type="button" class="btn" id="exportConfigFileBtn">Экспорт в файл (.json)</button>
+            <button type="button" class="btn" id="importConfigFileBtn">Импорт из файла (.json)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="row-inline" style="justify-content: space-between;">
+            <span class="field-label">Кэшированные конфигурации (хранятся внутри папки программы)</span>
+            <span class="badge" id="cachedCountBadge">0</span>
+          </div>
+          <div class="config-list" id="cachedConfigsList"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="configModalBackdrop">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="js/state.js"></script>
+  <script src="js/dnd.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
