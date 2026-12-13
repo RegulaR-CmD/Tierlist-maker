@@ -1249,6 +1249,34 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* Updates indicator & release notes */
+.update-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+  flex-shrink: 0;
+}
+
+.update-dot.is-visible {
+  display: inline-block;
+}
+
+.update-notes {
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-ui-sm);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
 .export-meta-row {
   display: flex;
   align-items: center;

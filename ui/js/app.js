@@ -16,6 +16,12 @@ window.TierApp = window.TierApp || {};
   };
   let confirmResolver = null;
   let pendingExportPngDataUrl = null;
+  let appMeta = {
+    appVersion: "1.0.0",
+    isFrozen: false,
+    repoUrl: "https://github.com/RegulaR-CmD/Tierlist_maker",
+  };
+  let latestUpdateInfo = null;
 
   function el(id) {
     return document.getElementById(id);
@@ -911,6 +917,152 @@ window.TierApp = window.TierApp || {};
         showToast(`Ошибка экспорта PNG: ${err}`, "error");
       }
     });
+
+    // Updates Modal & Auto-Updater
+    el("openUpdatesBtn").addEventListener("click", async () => {
+      renderUpdateModal();
+      el("updateModalBackdrop").classList.add("is-open");
+      if (!latestUpdateInfo) {
+        await runUpdateCheck(true);
+      }
+    });
+
+    el("checkUpdatesBtn").addEventListener("click", () => runUpdateCheck(false));
+
+    el("openReleaseUrlBtn").addEventListener("click", () => {
+      const target = (latestUpdateInfo && latestUpdateInfo.htmlUrl) || appMeta.repoUrl;
+      window.pywebview.api.open_release_url(target).catch(() => {});
+    });
+
+    el("installUpdateBtn").addEventListener("click", async () => {
+      if (!latestUpdateInfo || !latestUpdateInfo.asset || !latestUpdateInfo.asset.url) return;
+      const btn = el("installUpdateBtn");
+      const checkBtn = el("checkUpdatesBtn");
+      btn.disabled = true;
+      checkBtn.disabled = true;
+      btn.textContent = "Загрузка обновления...";
+      try {
+        await window.pywebview.api.save_session(ns.exportWorkspaceSnapshot());
+        const res = await window.pywebview.api.apply_update(latestUpdateInfo.asset.url);
+        if (res && res.ok) {
+          btn.textContent = "Перезапуск...";
+          showToast("Обновление загружено, перезапуск приложения...", "success");
+        } else {
+          btn.disabled = false;
+          checkBtn.disabled = false;
+          btn.textContent = "Обновить и перезапустить";
+          showToast((res && res.error) || "Не удалось применить обновление", "error");
+        }
+      } catch (err) {
+        btn.disabled = false;
+        checkBtn.disabled = false;
+        btn.textContent = "Обновить и перезапустить";
+        showToast(`Ошибка обновления: ${err}`, "error");
+      }
+    });
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n <= 0) return "";
+    return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+  }
+
+  function renderUpdateModal() {
+    el("updateCurrentVersionBadge").textContent = `v${appMeta.appVersion}`;
+    el("updateBuildModeBadge").textContent = appMeta.isFrozen ? "Собранный билд" : "Из исходников";
+
+    const dot = el("updateAvailableDot");
+    const statusTitle = el("updateStatusTitle");
+    const statusDetails = el("updateStatusDetails");
+    const notesEl = el("updateReleaseNotes");
+    const openUrlBtn = el("openReleaseUrlBtn");
+    const installBtn = el("installUpdateBtn");
+
+    if (!latestUpdateInfo) {
+      dot.classList.remove("is-visible");
+      statusTitle.textContent = "Проверка обновлений";
+      statusDetails.textContent = "Нажмите «Проверить», чтобы узнать о новых релизах.";
+      notesEl.style.display = "none";
+      openUrlBtn.style.display = "none";
+      installBtn.style.display = "none";
+      return;
+    }
+
+    if (!latestUpdateInfo.ok) {
+      dot.classList.remove("is-visible");
+      statusTitle.textContent = "Не удалось проверить обновления";
+      statusDetails.textContent = latestUpdateInfo.error || "Проверьте подключение к интернету.";
+      notesEl.style.display = "none";
+      openUrlBtn.style.display = "inline-flex";
+      installBtn.style.display = "none";
+      return;
+    }
+
+    if (!latestUpdateInfo.hasRelease) {
+      dot.classList.remove("is-visible");
+      statusTitle.textContent = "Релизы не найдены";
+      statusDetails.textContent = latestUpdateInfo.message || "На GitHub ещё нет опубликованных релизов.";
+      notesEl.style.display = "none";
+      openUrlBtn.style.display = "inline-flex";
+      installBtn.style.display = "none";
+      return;
+    }
+
+    openUrlBtn.style.display = "inline-flex";
+    if (latestUpdateInfo.notes) {
+      notesEl.textContent = latestUpdateInfo.notes;
+      notesEl.style.display = "block";
+    } else {
+      notesEl.style.display = "none";
+    }
+
+    if (latestUpdateInfo.updateAvailable) {
+      dot.classList.add("is-visible");
+      statusTitle.textContent = `Доступно обновление: ${latestUpdateInfo.tagName}`;
+      if (latestUpdateInfo.asset) {
+        const sizeStr = formatBytes(latestUpdateInfo.asset.size);
+        const modeHint = appMeta.isFrozen
+          ? "Все локальные данные и настройки в data/ будут сохранены."
+          : "Автообновление работает в собранном билде; в исходниках используйте git pull.";
+        statusDetails.textContent = `Архив: ${latestUpdateInfo.asset.name}${sizeStr ? ` (${sizeStr})` : ""}. ${modeHint}`;
+        installBtn.style.display = appMeta.isFrozen ? "inline-flex" : "none";
+      } else {
+        statusDetails.textContent = "В релизе нет архива для вашей ОС. Вы можете открыть страницу релиза на GitHub.";
+        installBtn.style.display = "none";
+      }
+    } else {
+      dot.classList.remove("is-visible");
+      statusTitle.textContent = "Установлена актуальная версия";
+      statusDetails.textContent = `Последний релиз на GitHub: ${latestUpdateInfo.tagName}`;
+      installBtn.style.display = "none";
+    }
+  }
+
+  async function runUpdateCheck(silent = false) {
+    const checkBtn = el("checkUpdatesBtn");
+    if (checkBtn) checkBtn.disabled = true;
+    try {
+      const info = await window.pywebview.api.check_for_updates();
+      latestUpdateInfo = info;
+      renderUpdateModal();
+      if (info && info.ok && info.updateAvailable) {
+        showToast(`Доступно обновление ${info.tagName}`, "info");
+      } else if (!silent && info && info.ok) {
+        showToast(
+          info.hasRelease ? "Установлена актуальная версия" : "Опубликованных релизов пока нет",
+          "success"
+        );
+      } else if (!silent && info && !info.ok) {
+        showToast(info.error || "Ошибка проверки обновлений", "error");
+      }
+    } catch (err) {
+      if (!silent) {
+        showToast(`Ошибка проверки обновлений: ${err}`, "error");
+      }
+    } finally {
+      if (checkBtn) checkBtn.disabled = false;
+    }
   }
 
   async function bootstrap() {
@@ -918,12 +1070,18 @@ window.TierApp = window.TierApp || {};
       const data = await window.pywebview.api.get_initial_data();
       ns.state.itemMasterSize = data.itemMasterSize || 160;
       ns.state.cachedConfigs = data.cachedConfigs || [];
+      appMeta = {
+        appVersion: data.appVersion || "1.0.0",
+        isFrozen: Boolean(data.isFrozen),
+        repoUrl: data.repoUrl || appMeta.repoUrl,
+      };
       applyTheme((data.settings && data.settings.theme) || "dark");
       ns.loadWorkspaceSnapshot(data.session || {});
       applyItemsPerRow(
         ns.state.itemsPerRow || (data.settings && data.settings.itemsPerRow) || 8
       );
       renderWorkspace();
+      setTimeout(() => runUpdateCheck(true), 600);
     } catch (err) {
       showToast(`Ошибка инициализации: ${err}`, "error");
     }

@@ -40,6 +40,10 @@
           </div>
 
           <div class="tier-menu-group">
+            <button type="button" class="btn btn-sm" id="openUpdatesBtn">
+              <span>Обновления</span>
+              <span class="update-dot" id="updateAvailableDot" aria-hidden="true"></span>
+            </button>
             <button type="button" class="btn btn-sm" id="openConfigsBtn">Конфигурации и кэш</button>
             <button type="button" class="btn btn-sm" id="themeToggleBtn">Тёмная</button>
           </div>
@@ -378,6 +382,45 @@
       <div class="modal-footer">
         <button type="button" class="btn" data-close-modal="exportModalBackdrop">Отмена</button>
         <button type="button" class="btn btn-primary" id="confirmExportPngBtn">Сохранить PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Updates Modal -->
+  <div class="modal-backdrop" id="updateModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="updateModalTitle">Обновления программы</h3>
+        <button type="button" class="modal-close" data-close-modal="updateModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-card">
+          <div class="row-inline" style="justify-content: space-between;">
+            <span class="field-label">Текущая версия</span>
+            <span class="badge" id="updateCurrentVersionBadge">v1.0.0</span>
+          </div>
+          <div class="row-inline" style="justify-content: space-between;">
+            <span class="field-label">Режим запуска</span>
+            <span class="badge" id="updateBuildModeBadge">—</span>
+          </div>
+          <div class="row-inline" style="justify-content: space-between;">
+            <span class="field-label">Источник релизов</span>
+            <span class="items-panel-hint" id="updateRepoLabel">RegulaR-CmD/Tierlist_maker</span>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h4 class="panel-card-title" id="updateStatusTitle">Проверка не выполнялась</h4>
+          <div class="items-panel-hint" id="updateStatusDetails">Нажмите «Проверить обновления», чтобы найти новый релиз.</div>
+          <div class="update-notes" id="updateReleaseNotes" style="display: none;"></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn" id="openReleaseUrlBtn" style="display: none;">Открыть на GitHub</button>
+        <div class="row-inline">
+          <button type="button" class="btn" id="checkUpdatesBtn">Проверить</button>
+          <button type="button" class="btn btn-primary" id="installUpdateBtn" style="display: none;">Обновить и перезапустить</button>
+        </div>
       </div>
     </div>
   </div>

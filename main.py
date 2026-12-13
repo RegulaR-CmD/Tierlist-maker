@@ -26,7 +26,9 @@ def main() -> None:
     import webview
     from app.api import TierListApi
     from app.storage import PortableStorage
+    from app.updater import cleanup_stale_updates
 
+    cleanup_stale_updates(paths)
     storage = PortableStorage(paths)
     api = TierListApi(paths, storage)
 

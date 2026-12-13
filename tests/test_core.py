@@ -166,3 +166,127 @@ def test_frozen_meipass_resolves_ui_separately_from_data(tmp_path: Path, monkeyp
     assert paths.data_dir == (exe_dir / "data").resolve()
 
 
+def test_updater_version_comparison_and_asset_selection() -> None:
+    from app.updater import is_newer_version, select_platform_asset
+    from app.version import GITHUB_LATEST_RELEASE_API, GITHUB_REPO_URL
+
+    assert GITHUB_REPO_URL == "https://github.com/RegulaR-CmD/Tierlist_maker"
+    assert (
+        GITHUB_LATEST_RELEASE_API
+        == "https://api.github.com/repos/RegulaR-CmD/Tierlist_maker/releases/latest"
+    )
+    assert is_newer_version("v1.0.1", "1.0.0") is True
+    assert is_newer_version("v2.0", "1.9.9") is True
+    assert is_newer_version("v1.0.0", "1.0.0") is False
+    assert is_newer_version("v0.9.9", "1.0.0") is False
+
+    assets = [
+        {"name": "tierlist-maker-v1-windows.zip", "browser_download_url": "https://example.com/win.zip"},
+        {"name": "tierlist-maker-v1-macos.zip", "browser_download_url": "https://example.com/mac.zip"},
+    ]
+    assert select_platform_asset(assets, "win32")["name"] == "tierlist-maker-v1-windows.zip"
+    assert select_platform_asset(assets, "darwin")["name"] == "tierlist-maker-v1-macos.zip"
+    assert select_platform_asset(assets, "linux") is None
+
+
+def test_updater_fetch_and_stage_preserves_data(tmp_path: Path, monkeypatch) -> None:
+    import http.server
+    import json
+    import sys
+    import threading
+    import zipfile
+    from app import updater
+
+    # Build a fake update zip in memory/disk
+    fake_zip = tmp_path / "release_win.zip"
+    with zipfile.ZipFile(fake_zip, "w") as zf:
+        zf.writestr("Tierlist Maker/Tierlist Maker.exe", b"NEW_EXE_BYTES")
+        zf.writestr("Tierlist Maker/_internal/new_marker.txt", b"new_v2")
+
+    zip_bytes = fake_zip.read_bytes()
+    release_payload = json.dumps({
+        "tag_name": "v2.0.0",
+        "name": "v2.0.0",
+        "body": "Bug fixes",
+        "html_url": "https://github.com/RegulaR-CmD/Tierlist_maker/releases/tag/v2.0.0",
+        "assets": [
+            {
+                "name": "tierlist-maker-v2-windows.zip",
+                "browser_download_url": "PLACEHOLDER",
+                "size": len(zip_bytes),
+            }
+        ],
+    }).encode("utf-8")
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/releases/latest":
+                body = release_payload.replace(
+                    b"PLACEHOLDER",
+                    f"http://127.0.0.1:{self.server.server_port}/win.zip".encode("utf-8"),
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path == "/win.zip":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.end_headers()
+                self.wfile.write(zip_bytes)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        api_url = f"http://127.0.0.1:{server.server_port}/releases/latest"
+        info = updater.fetch_latest_release(api_url=api_url)
+        assert info["ok"] is True
+        assert info["updateAvailable"] is True
+        assert info["tagName"] == "v2.0.0"
+
+        not_found = updater.fetch_latest_release(
+            api_url=f"http://127.0.0.1:{server.server_port}/missing"
+        )
+        assert not_found["ok"] is True
+        assert not_found["hasRelease"] is False
+        assert not_found["updateAvailable"] is False
+
+        if sys.platform == "win32":
+            app_dir = tmp_path / "InstalledApp"
+            (app_dir / "_internal").mkdir(parents=True)
+            (app_dir / "_internal" / "old.txt").write_text("old", encoding="utf-8")
+            (app_dir / "Tierlist Maker.exe").write_bytes(b"OLD_EXE")
+            paths = PortablePaths.create(app_dir)
+            (paths.data_dir / "settings.json").write_text('{"theme":"light"}', encoding="utf-8")
+
+            monkeypatch.setattr(sys, "frozen", True, raising=False)
+            monkeypatch.setattr(sys, "platform", "win32")
+
+            # Untrusted URL must be rejected
+            import pytest
+            with pytest.raises(ValueError):
+                updater.stage_and_prepare_updater(paths, "https://evil.example.com/bad.zip")
+
+            script_info = updater.stage_and_prepare_updater(
+                paths,
+                f"http://127.0.0.1:{server.server_port}/win.zip",
+                validate_url=False,
+            )
+            script_path = Path(script_info["scriptPath"])
+            assert script_path.exists()
+            script_text = script_path.read_text(encoding="utf-8")
+            assert 'rmdir /S /Q "%TARGET%\\_internal"' in script_text
+            assert 'data' not in script_text.split('xcopy')[0] or 'UPDATES=' in script_text
+            assert (paths.data_dir / "settings.json").exists()
+    finally:
+        server.shutdown()
+
+
+

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import sys
+import threading
 import uuid
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +22,12 @@ from app.image_ops import (
 )
 from app.paths import PortablePaths
 from app.storage import PortableStorage, build_config_payload, default_workspace_state
+from app.updater import (
+    fetch_latest_release,
+    launch_updater_script,
+    stage_and_prepare_updater,
+)
+from app.version import APP_VERSION, GITHUB_REPO_URL
 
 
 def _new_item_id() -> str:
@@ -65,6 +74,9 @@ class TierListApi:
             "cachedConfigs": cached_configs,
             "itemMasterSize": ITEM_MASTER_SIZE,
             "appDir": str(self.paths.app_dir),
+            "appVersion": APP_VERSION,
+            "isFrozen": bool(getattr(sys, "frozen", False)),
+            "repoUrl": GITHUB_REPO_URL,
         }
 
     def save_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
@@ -267,3 +279,23 @@ class TierListApi:
         png_bytes = decode_data_url(png_data_url)
         target_path.write_bytes(png_bytes)
         return {"cancelled": False, "path": str(target_path)}
+
+    def check_for_updates(self) -> dict[str, Any]:
+        return fetch_latest_release()
+
+    def apply_update(self, download_url: str) -> dict[str, Any]:
+        win = self._require_window()
+        try:
+            script_info = stage_and_prepare_updater(self.paths, str(download_url or ""))
+            launch_updater_script(script_info)
+            threading.Timer(0.25, win.destroy).start()
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def open_release_url(self, url: str) -> dict[str, Any]:
+        target = str(url or GITHUB_REPO_URL)
+        if not target.startswith(GITHUB_REPO_URL):
+            target = GITHUB_REPO_URL
+        webbrowser.open(target)
+        return {"ok": True}
