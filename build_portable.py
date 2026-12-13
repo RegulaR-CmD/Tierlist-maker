@@ -12,6 +12,7 @@ def main() -> None:
     root = Path(__file__).resolve().parent
     sep = ";" if os.name == "nt" else ":"
     ui_arg = f"{root / 'ui'}{sep}ui"
+    icon_file = root / "ui" / "assets" / ("icon.ico" if os.name == "nt" else "icon.png")
 
     cmd = [
         sys.executable,
@@ -22,6 +23,7 @@ def main() -> None:
         "--windowed",
         "--name",
         "TierListMaker",
+        *(["--icon", str(icon_file)] if icon_file.exists() else []),
         "--add-data",
         ui_arg,
         str(root / "main.py"),

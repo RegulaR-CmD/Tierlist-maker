@@ -71,7 +71,7 @@ window.TierApp = window.TierApp || {};
   }
 
   function loadWorkspaceSnapshot(ws) {
-    state.itemsPerRow = Math.max(2, Math.min(24, Number(ws.itemsPerRow) || 8));
+    state.itemsPerRow = Math.max(1, Math.min(24, Number(ws.itemsPerRow) || 8));
     state.tiers = Array.isArray(ws.tiers)
       ? ws.tiers.map((t) => ({
           id: t.id || uid("tier"),

@@ -4,58 +4,51 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tier List Maker</title>
+  <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Toolbar -->
-    <header class="topbar">
-      <div class="topbar-brand">
-        <div class="brand-mark">TL</div>
-        <div class="brand-text">
-          <h1>Tier List Maker</h1>
-          <span>Портативный редактор тирлистов</span>
-        </div>
-      </div>
-
-      <div class="topbar-controls">
-        <div class="stepper-group" title="Количество элементов в одной строке тира">
-          <span class="stepper-label">Длина строки:</span>
-          <div class="stepper-controls">
-            <button type="button" class="stepper-btn" id="rowLenDecBtn" aria-label="Уменьшить длину строки">−</button>
-            <input
-              type="number"
-              id="rowLenInput"
-              class="stepper-input"
-              min="2"
-              max="24"
-              value="8"
-              aria-label="Элементов в строке"
-            />
-            <button type="button" class="stepper-btn" id="rowLenIncBtn" aria-label="Увеличить длину строки">+</button>
-          </div>
-          <span class="stepper-label">эл.</span>
-        </div>
-
-        <button type="button" class="btn" id="openConfigsBtn">Конфигурации и кэш</button>
-        <button type="button" class="btn btn-primary" id="exportPngBtn">Экспорт PNG</button>
-        <button type="button" class="btn" id="themeToggleBtn" title="Переключить тему">
-          <span id="themeToggleIcon">🌙</span>
-          <span id="themeToggleLabel">Тёмная</span>
-        </button>
-      </div>
-    </header>
-
     <!-- Scrollable Main Workspace -->
     <main class="workspace">
-      <!-- Tier List Board -->
+      <!-- Tier List Menu Bar + Tier List Board -->
       <section class="board-section">
-        <div class="board-scroll-wrap">
-          <div id="tierBoard" class="tier-board" aria-label="Тирлист"></div>
+        <div class="tier-menu-bar" id="tierMenuBar" aria-label="Меню тирлиста">
+          <div class="tier-menu-group">
+            <button type="button" class="btn btn-sm" id="addTierBtn">+ Добавить тир</button>
+
+            <div class="stepper-group" title="Количество элементов в одной строке тира">
+              <span class="stepper-label">Длина строки:</span>
+              <div class="stepper-controls">
+                <button type="button" class="stepper-btn" id="rowLenDecBtn" aria-label="Уменьшить длину строки">−</button>
+                <input
+                  type="number"
+                  id="rowLenInput"
+                  class="stepper-input"
+                  min="1"
+                  max="24"
+                  value="8"
+                  aria-label="Элементов в строке"
+                />
+                <button type="button" class="stepper-btn" id="rowLenIncBtn" aria-label="Увеличить длину строки">+</button>
+              </div>
+              <span class="stepper-label">эл.</span>
+            </div>
+
+            <button type="button" class="btn btn-sm btn-primary" id="exportPngBtn">Экспорт PNG</button>
+          </div>
+
+          <div class="tier-menu-group">
+            <button type="button" class="btn btn-sm" id="openConfigsBtn">Конфигурации и кэш</button>
+            <button type="button" class="btn btn-sm" id="themeToggleBtn">Тёмная</button>
+          </div>
         </div>
-        <div class="board-footer-actions">
-          <button type="button" class="btn btn-sm" id="addTierBtn">+ Добавить тир</button>
+
+        <div class="board-scroll-wrap">
+          <div class="board-stack">
+            <div id="tierBoard" class="tier-board" aria-label="Тирлист"></div>
+          </div>
         </div>
       </section>
 
@@ -80,7 +73,7 @@
     </main>
   </div>
 
-  <!-- Tier Context Menu -->
+  <!-- Tier Context Menu (Right-click on tier label block) -->
   <div class="context-menu" id="tierContextMenu" role="menu">
     <button type="button" class="context-menu-item" data-action="edit">Редактировать название и фон</button>
     <div class="context-menu-divider"></div>
@@ -94,7 +87,7 @@
     <button type="button" class="context-menu-item is-danger" data-action="delete">Удалить тир</button>
   </div>
 
-  <!-- Item Context Menu -->
+  <!-- Item Context Menu (Right-click on item) -->
   <div class="context-menu" id="itemContextMenu" role="menu">
     <button type="button" class="context-menu-item" data-action="return-to-pool">Вернуть в панель элементов</button>
     <button type="button" class="context-menu-item" data-action="duplicate">Дублировать элемент</button>
@@ -110,10 +103,10 @@
         <button type="button" class="modal-close" data-close-modal="tierModalBackdrop">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="row-inline" style="justify-content: space-between; align-items: center;">
+        <div class="row-inline" style="justify-content: space-between; align-items: flex-start;">
           <div class="field" style="flex: 1;">
             <label class="field-label" for="tierNameInput">Название тира</label>
-            <textarea id="tierNameInput" class="textarea" rows="2" placeholder="Например: S"></textarea>
+            <textarea id="tierNameInput" class="textarea" rows="3" placeholder="Например: S"></textarea>
           </div>
           <div class="field" style="align-items: center;">
             <span class="field-label">Превью</span>
@@ -123,11 +116,21 @@
 
         <div class="field">
           <label class="field-label">Цвет фона тира</label>
-          <div class="color-picker-wrap">
-            <input type="color" id="tierColorInput" class="color-input" value="#FF7F7F" />
-            <input type="text" id="tierColorHexInput" class="input" value="#FF7F7F" style="max-width: 120px;" />
+          <div class="custom-color-picker" id="tierCustomPicker">
+            <div class="cp-sv-wrap" id="tierSvWrap">
+              <canvas id="tierSvCanvas" width="320" height="124"></canvas>
+              <div class="cp-sv-thumb" id="tierSvThumb"></div>
+            </div>
+            <div class="cp-hue-wrap" id="tierHueWrap">
+              <canvas id="tierHueCanvas" width="320" height="16"></canvas>
+              <div class="cp-hue-thumb" id="tierHueThumb"></div>
+            </div>
+            <div class="cp-hex-row">
+              <div class="cp-active-dot" id="tierActiveColorDot"></div>
+              <input type="text" id="tierColorHexInput" class="input" value="#FF7F7F" style="max-width: 130px;" />
+            </div>
+            <div class="swatch-row" id="tierColorSwatches"></div>
           </div>
-          <div class="swatch-row" id="tierColorSwatches"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -299,21 +302,27 @@
             <input type="text" id="configNameInput" class="input" placeholder="Например: Мои любимые игры" />
           </div>
 
-          <label class="toggle-row">
-            <div>
-              <div style="font-weight: 600; font-size: 13px;">Сохранять с расставленными по тирам элементами</div>
-              <div class="items-panel-hint">Если выключено — сохраняются тиры, их фоны и список элементов в панели</div>
+          <div class="toggle-row">
+            <div class="label-with-help">
+              <label for="includePlacementsToggle" style="cursor: pointer;">Сохранять с расстановкой</label>
+              <span class="help-tip" tabindex="0" aria-label="Подсказка">?
+                <span class="help-tooltip">Включено - все элементы сохраняются в выбранных тирах и панели
+Выключено - пустые тиры, все элементы сохраняются в панели</span>
+              </span>
             </div>
-            <span class="toggle-switch">
+            <label class="toggle-switch">
               <input type="checkbox" id="includePlacementsToggle" checked />
               <span class="toggle-slider"></span>
-            </span>
-          </label>
+            </label>
+          </div>
 
-          <div class="row-inline">
-            <button type="button" class="btn btn-primary" id="saveConfigToCacheBtn">Сохранить в кэш</button>
-            <button type="button" class="btn" id="exportConfigFileBtn">Экспорт в файл (.json)</button>
-            <button type="button" class="btn" id="importConfigFileBtn">Импорт из файла (.json)</button>
+          <div class="row-inline" style="justify-content: space-between;">
+            <div class="row-inline">
+              <button type="button" class="btn btn-primary" id="saveConfigToCacheBtn">Сохранить в кэш</button>
+              <button type="button" class="btn" id="exportConfigFileBtn">Экспорт в файл (.json)</button>
+              <button type="button" class="btn" id="importConfigFileBtn">Импорт из файла (.json)</button>
+            </div>
+            <button type="button" class="btn btn-danger-soft" id="resetWorkspaceBtn">Сбросить тирлист</button>
           </div>
         </div>
 
@@ -327,6 +336,65 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" data-close-modal="configModalBackdrop">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PNG Export Preview Modal -->
+  <div class="modal-backdrop" id="exportModalBackdrop">
+    <div class="modal modal-export" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="exportModalTitle">Экспорт тирлиста в PNG</h3>
+        <button type="button" class="modal-close" data-close-modal="exportModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-meta-row">
+          <span>Предпросмотр итогового изображения (без панели нераспределённых элементов)</span>
+          <div class="row-inline">
+            <div class="stepper-group" title="Количество элементов в одной строке тира">
+              <span class="stepper-label">Длина строки:</span>
+              <div class="stepper-controls">
+                <button type="button" class="stepper-btn" id="exportRowLenDecBtn" aria-label="Уменьшить длину строки">−</button>
+                <input
+                  type="number"
+                  id="exportRowLenInput"
+                  class="stepper-input"
+                  min="1"
+                  max="24"
+                  value="8"
+                  aria-label="Элементов в строке для экспорта"
+                />
+                <button type="button" class="stepper-btn" id="exportRowLenIncBtn" aria-label="Увеличить длину строки">+</button>
+              </div>
+              <span class="stepper-label">эл.</span>
+            </div>
+            <span class="badge" id="exportResolutionBadge">—</span>
+          </div>
+        </div>
+        <div class="export-preview-box">
+          <img id="exportPreviewImg" class="export-preview-img" alt="Предпросмотр PNG" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="exportModalBackdrop">Отмена</button>
+        <button type="button" class="btn btn-primary" id="confirmExportPngBtn">Сохранить PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Styled Confirmation Modal -->
+  <div class="modal-backdrop is-confirm-backdrop" id="confirmModalBackdrop">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirmModalTitle">Подтверждение</h3>
+        <button type="button" class="modal-close" id="confirmModalCloseBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-message" id="confirmModalMessage"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="confirmModalCancelBtn">Отмена</button>
+        <button type="button" class="btn btn-danger" id="confirmModalOkBtn">Удалить</button>
       </div>
     </div>
   </div>

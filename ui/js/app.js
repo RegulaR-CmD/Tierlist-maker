@@ -1,5 +1,6 @@
 /**
- * Main UI controller: rendering, context menus, tier modal, config/cache modal, theme & row length.
+ * Main UI controller: rendering, context menus, custom themed color picker,
+ * confirmation modal, tier modal, config/cache modal, theme & row length.
  */
 window.TierApp = window.TierApp || {};
 
@@ -10,7 +11,11 @@ window.TierApp = window.TierApp || {};
     mode: "edit", // "edit" | "create"
     tierId: null,
     insertIndex: null,
+    hsv: { h: 0, s: 0.5, v: 1 },
+    hex: "#FF7F7F",
   };
+  let confirmResolver = null;
+  let pendingExportPngDataUrl = null;
 
   function el(id) {
     return document.getElementById(id);
@@ -28,19 +33,165 @@ window.TierApp = window.TierApp || {};
     }, 3200);
   }
 
+  function showConfirmModal({ title, message, confirmLabel = "Удалить" }) {
+    return new Promise((resolve) => {
+      if (confirmResolver) {
+        confirmResolver(false);
+      }
+      confirmResolver = resolve;
+      el("confirmModalTitle").textContent = title || "Подтверждение";
+      el("confirmModalMessage").textContent = message || "";
+      el("confirmModalOkBtn").textContent = confirmLabel;
+      el("confirmModalBackdrop").classList.add("is-open");
+    });
+  }
+
+  function resolveConfirmModal(answer) {
+    el("confirmModalBackdrop").classList.remove("is-open");
+    if (confirmResolver) {
+      const fn = confirmResolver;
+      confirmResolver = null;
+      fn(Boolean(answer));
+    }
+  }
+
+  /* HSV <-> Hex helpers for theme-matched Tier Color Picker */
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function hsvToRgb(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let rp = 0;
+    let gp = 0;
+    let bp = 0;
+    if (h < 60) {
+      rp = c; gp = x; bp = 0;
+    } else if (h < 120) {
+      rp = x; gp = c; bp = 0;
+    } else if (h < 180) {
+      rp = 0; gp = c; bp = x;
+    } else if (h < 240) {
+      rp = 0; gp = x; bp = c;
+    } else if (h < 300) {
+      rp = x; gp = 0; bp = c;
+    } else {
+      rp = c; gp = 0; bp = x;
+    }
+    return [
+      Math.round((rp + m) * 255),
+      Math.round((gp + m) * 255),
+      Math.round((bp + m) * 255),
+    ];
+  }
+
+  function rgbToHex(r, g, b) {
+    return (
+      "#" +
+      [r, g, b]
+        .map((n) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0"))
+        .join("")
+        .toUpperCase()
+    );
+  }
+
+  function hsvToHex(h, s, v) {
+    const [r, g, b] = hsvToRgb(h, s, v);
+    return rgbToHex(r, g, b);
+  }
+
+  function hexToHsv(hex) {
+    const clean = String(hex || "#FF7F7F").replace("#", "").trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { h: 0, s: 0.5, v: 1 };
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    const s = max === 0 ? 0 : d / max;
+    return { h, s, v: max };
+  }
+
+  function renderTierColorPicker() {
+    const svCanvas = el("tierSvCanvas");
+    const hueCanvas = el("tierHueCanvas");
+    if (!svCanvas || !hueCanvas) return;
+
+    const { h, s, v } = tierModalState.hsv;
+
+    // Draw SV canvas
+    const svCtx = svCanvas.getContext("2d");
+    const sw = svCanvas.width;
+    const sh = svCanvas.height;
+    svCtx.fillStyle = hsvToHex(h, 1, 1);
+    svCtx.fillRect(0, 0, sw, sh);
+
+    const whiteGrad = svCtx.createLinearGradient(0, 0, sw, 0);
+    whiteGrad.addColorStop(0, "rgba(255,255,255,1)");
+    whiteGrad.addColorStop(1, "rgba(255,255,255,0)");
+    svCtx.fillStyle = whiteGrad;
+    svCtx.fillRect(0, 0, sw, sh);
+
+    const blackGrad = svCtx.createLinearGradient(0, 0, 0, sh);
+    blackGrad.addColorStop(0, "rgba(0,0,0,0)");
+    blackGrad.addColorStop(1, "rgba(0,0,0,1)");
+    svCtx.fillStyle = blackGrad;
+    svCtx.fillRect(0, 0, sw, sh);
+
+    el("tierSvThumb").style.left = `${s * 100}%`;
+    el("tierSvThumb").style.top = `${(1 - v) * 100}%`;
+
+    // Draw Hue canvas
+    const hCtx = hueCanvas.getContext("2d");
+    const hw = hueCanvas.width;
+    const hh = hueCanvas.height;
+    const hueGrad = hCtx.createLinearGradient(0, 0, hw, 0);
+    hueGrad.addColorStop(0, "#FF0000");
+    hueGrad.addColorStop(1 / 6, "#FFFF00");
+    hueGrad.addColorStop(2 / 6, "#00FF00");
+    hueGrad.addColorStop(3 / 6, "#00FFFF");
+    hueGrad.addColorStop(4 / 6, "#0000FF");
+    hueGrad.addColorStop(5 / 6, "#FF00FF");
+    hueGrad.addColorStop(1, "#FF0000");
+    hCtx.fillStyle = hueGrad;
+    hCtx.fillRect(0, 0, hw, hh);
+
+    el("tierHueThumb").style.left = `${(h / 360) * 100}%`;
+  }
+
   function applyTheme(theme) {
     const clean = theme === "light" ? "light" : "dark";
     ns.state.theme = clean;
     document.documentElement.setAttribute("data-theme", clean);
-    el("themeToggleIcon").textContent = clean === "dark" ? "🌙" : "☀️";
-    el("themeToggleLabel").textContent = clean === "dark" ? "Тёмная" : "Светлая";
+    el("themeToggleBtn").textContent = clean === "dark" ? "Тёмная" : "Светлая";
   }
 
   function applyItemsPerRow(count) {
-    const clamped = Math.max(2, Math.min(24, Number(count) || 8));
+    const parsed = Number(count);
+    const safe = Number.isFinite(parsed) && String(count).trim() !== "" ? parsed : 8;
+    const clamped = Math.max(1, Math.min(24, Math.round(safe)));
     ns.state.itemsPerRow = clamped;
     document.documentElement.style.setProperty("--items-per-row", String(clamped));
     el("rowLenInput").value = String(clamped);
+    const exportInput = el("exportRowLenInput");
+    if (exportInput) exportInput.value = String(clamped);
+
+    el("rowLenDecBtn").disabled = clamped <= 1;
+    el("rowLenIncBtn").disabled = clamped >= 24;
+    const expDec = el("exportRowLenDecBtn");
+    const expInc = el("exportRowLenIncBtn");
+    if (expDec) expDec.disabled = clamped <= 1;
+    if (expInc) expInc.disabled = clamped >= 24;
   }
 
   function createItemElement(itemId) {
@@ -81,20 +232,24 @@ window.TierApp = window.TierApp || {};
       const labelBox = document.createElement("div");
       labelBox.className = "tier-label-box";
       labelBox.tabIndex = 0;
-      labelBox.title = "Нажмите для контекстного меню тира";
+      labelBox.title = "ЛКМ — редактировать тир, ПКМ — контекстное меню";
       labelBox.style.backgroundColor = tier.color;
       labelBox.style.color = ns.getContrastTextColor(tier.color);
       labelBox.textContent = tier.name;
 
-      const openMenu = (e) => {
+      // Left-click opens tier edit modal
+      labelBox.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeAllContextMenus();
+        openTierModal({ mode: "edit", tierId: tier.id });
+      });
+
+      // Right-click opens tier context menu
+      labelBox.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const x = e.clientX || labelBox.getBoundingClientRect().left + 20;
-        const y = e.clientY || labelBox.getBoundingClientRect().top + 20;
-        openTierContextMenu(tier.id, x, y);
-      };
-      labelBox.addEventListener("click", openMenu);
-      labelBox.addEventListener("contextmenu", openMenu);
+        openTierContextMenu(tier.id, e.clientX, e.clientY);
+      });
 
       const itemsZone = document.createElement("div");
       itemsZone.className = "tier-items-zone";
@@ -189,22 +344,90 @@ window.TierApp = window.TierApp || {};
       btn.style.backgroundColor = color;
       btn.title = color;
       btn.addEventListener("click", () => {
-        setTierModalColor(color);
+        setTierModalColor(color, true);
       });
       container.appendChild(btn);
     }
   }
 
-  function setTierModalColor(color) {
-    el("tierColorInput").value = color;
-    el("tierColorHexInput").value = color;
+  function setTierModalColor(color, updateHsv = true) {
+    const clean = String(color || "#FF7F7F").toUpperCase();
+    tierModalState.hex = clean;
+    if (updateHsv) {
+      tierModalState.hsv = hexToHsv(clean);
+    }
+    el("tierColorHexInput").value = clean;
+    el("tierActiveColorDot").style.backgroundColor = clean;
     const preview = el("tierColorPreview");
-    preview.style.backgroundColor = color;
-    preview.style.color = ns.getContrastTextColor(color);
+    preview.style.backgroundColor = clean;
+    preview.style.color = ns.getContrastTextColor(clean);
+    renderTierColorPicker();
+  }
+
+  function setupTierColorPickerEvents() {
+    const svWrap = el("tierSvWrap");
+    const hueWrap = el("tierHueWrap");
+
+    let svDragging = false;
+    const updateSvFromEvent = (e) => {
+      const rect = svWrap.getBoundingClientRect();
+      const s = clamp01((e.clientX - rect.left) / rect.width);
+      const v = 1 - clamp01((e.clientY - rect.top) / rect.height);
+      tierModalState.hsv.s = s;
+      tierModalState.hsv.v = v;
+      const hex = hsvToHex(tierModalState.hsv.h, s, v);
+      setTierModalColor(hex, false);
+    };
+
+    svWrap.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      svDragging = true;
+      svWrap.setPointerCapture(e.pointerId);
+      updateSvFromEvent(e);
+    });
+    svWrap.addEventListener("pointermove", (e) => {
+      if (svDragging) updateSvFromEvent(e);
+    });
+    const endSv = () => {
+      svDragging = false;
+    };
+    svWrap.addEventListener("pointerup", endSv);
+    svWrap.addEventListener("pointercancel", endSv);
+
+    let hueDragging = false;
+    const updateHueFromEvent = (e) => {
+      const rect = hueWrap.getBoundingClientRect();
+      const ratio = clamp01((e.clientX - rect.left) / rect.width);
+      tierModalState.hsv.h = ratio * 360;
+      const hex = hsvToHex(
+        tierModalState.hsv.h,
+        tierModalState.hsv.s,
+        tierModalState.hsv.v
+      );
+      setTierModalColor(hex, false);
+    };
+
+    hueWrap.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      hueDragging = true;
+      hueWrap.setPointerCapture(e.pointerId);
+      updateHueFromEvent(e);
+    });
+    hueWrap.addEventListener("pointermove", (e) => {
+      if (hueDragging) updateHueFromEvent(e);
+    });
+    const endHue = () => {
+      hueDragging = false;
+    };
+    hueWrap.addEventListener("pointerup", endHue);
+    hueWrap.addEventListener("pointercancel", endHue);
   }
 
   function openTierModal({ mode, tierId = null, insertIndex = null }) {
-    tierModalState = { mode, tierId, insertIndex };
+    tierModalState.mode = mode;
+    tierModalState.tierId = tierId;
+    tierModalState.insertIndex = insertIndex;
+
     const titleEl = el("tierModalTitle");
     const nameInput = el("tierNameInput");
     const preview = el("tierColorPreview");
@@ -215,7 +438,7 @@ window.TierApp = window.TierApp || {};
       titleEl.textContent = "Редактировать тир";
       nameInput.value = tier.name;
       preview.textContent = tier.name || "Tier";
-      setTierModalColor(tier.color);
+      setTierModalColor(tier.color, true);
     } else {
       titleEl.textContent = "Новый тир";
       const nextNames = ["S", "A", "B", "C", "D", "E", "F"];
@@ -224,10 +447,11 @@ window.TierApp = window.TierApp || {};
         ns.TIER_PRESET_COLORS[ns.state.tiers.length % ns.TIER_PRESET_COLORS.length];
       nameInput.value = suggestedName;
       preview.textContent = suggestedName;
-      setTierModalColor(suggestedColor);
+      setTierModalColor(suggestedColor, true);
     }
 
     el("tierModalBackdrop").classList.add("is-open");
+    requestAnimationFrame(() => renderTierColorPicker());
     setTimeout(() => {
       nameInput.focus();
       nameInput.select();
@@ -263,7 +487,8 @@ window.TierApp = window.TierApp || {};
       const empty = document.createElement("div");
       empty.className = "items-panel-hint";
       empty.style.padding = "12px 0";
-      empty.textContent = "Кэш конфигураций пока пуст. Сохраните текущую конфигурацию или импортируйте из файла.";
+      empty.textContent =
+        "Кэш конфигураций пока пуст. Сохраните текущую конфигурацию или импортируйте из файла.";
       listEl.appendChild(empty);
       return;
     }
@@ -342,9 +567,15 @@ window.TierApp = window.TierApp || {};
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "btn btn-sm btn-danger";
+      delBtn.className = "btn btn-sm btn-danger-soft";
       delBtn.textContent = "Удалить";
       delBtn.addEventListener("click", async () => {
+        const confirmed = await showConfirmModal({
+          title: "Удалить конфигурацию?",
+          message: `Конфигурация «${cfg.name}» будет удалена из локального кэша.`,
+          confirmLabel: "Удалить",
+        });
+        if (!confirmed) return;
         try {
           const res = await window.pywebview.api.delete_cached_config(cfg.id);
           ns.state.cachedConfigs = res.cachedConfigs || [];
@@ -366,18 +597,38 @@ window.TierApp = window.TierApp || {};
   }
 
   function setupEventListeners() {
-    // Close context menus on outside click / scroll / Escape
-    document.addEventListener("click", (e) => {
+    // Close context menus when clicking or right-clicking outside
+    document.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && !e.target.closest(".context-menu")) {
+        closeAllContextMenus();
+      }
+    });
+    document.addEventListener("contextmenu", (e) => {
       if (!e.target.closest(".context-menu")) {
+        e.preventDefault();
         closeAllContextMenus();
       }
     });
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeAllContextMenus();
+        if (el("confirmModalBackdrop").classList.contains("is-open")) {
+          resolveConfirmModal(false);
+          return;
+        }
         for (const backdrop of document.querySelectorAll(".modal-backdrop.is-open")) {
           backdrop.classList.remove("is-open");
         }
+      }
+    });
+
+    // Confirm modal buttons
+    el("confirmModalCancelBtn").addEventListener("click", () => resolveConfirmModal(false));
+    el("confirmModalCloseBtn").addEventListener("click", () => resolveConfirmModal(false));
+    el("confirmModalOkBtn").addEventListener("click", () => resolveConfirmModal(true));
+    el("confirmModalBackdrop").addEventListener("mousedown", (e) => {
+      if (e.target === el("confirmModalBackdrop")) {
+        resolveConfirmModal(false);
       }
     });
 
@@ -388,7 +639,7 @@ window.TierApp = window.TierApp || {};
         el(id).classList.remove("is-open");
       });
     }
-    for (const backdrop of document.querySelectorAll(".modal-backdrop")) {
+    for (const backdrop of document.querySelectorAll(".modal-backdrop:not(#confirmModalBackdrop)")) {
       backdrop.addEventListener("mousedown", (e) => {
         if (e.target === backdrop) {
           backdrop.classList.remove("is-open");
@@ -403,15 +654,39 @@ window.TierApp = window.TierApp || {};
       ns.saveSettings();
     });
 
-    // Row length controls
-    const updateRowLen = (val) => {
+    // Row length controls (min 1)
+    const refreshExportPreview = async () => {
+      const pngDataUrl = await ns.renderTierListToPngDataUrl();
+      pendingExportPngDataUrl = pngDataUrl;
+      const previewImg = el("exportPreviewImg");
+      const resBadge = el("exportResolutionBadge");
+      await new Promise((resolve) => {
+        previewImg.onload = () => {
+          resBadge.textContent = `${previewImg.naturalWidth} × ${previewImg.naturalHeight} px`;
+          resolve();
+        };
+        previewImg.src = pngDataUrl;
+      });
+    };
+
+    const updateRowLen = async (val) => {
       applyItemsPerRow(val);
       ns.saveSettings();
       ns.scheduleSessionSave();
+      if (el("exportModalBackdrop").classList.contains("is-open")) {
+        try {
+          await refreshExportPreview();
+        } catch (err) {
+          showToast(`Ошибка обновления предпросмотра: ${err}`, "error");
+        }
+      }
     };
     el("rowLenDecBtn").addEventListener("click", () => updateRowLen(ns.state.itemsPerRow - 1));
     el("rowLenIncBtn").addEventListener("click", () => updateRowLen(ns.state.itemsPerRow + 1));
     el("rowLenInput").addEventListener("change", (e) => updateRowLen(e.target.value));
+    el("exportRowLenDecBtn").addEventListener("click", () => updateRowLen(ns.state.itemsPerRow - 1));
+    el("exportRowLenIncBtn").addEventListener("click", () => updateRowLen(ns.state.itemsPerRow + 1));
+    el("exportRowLenInput").addEventListener("change", (e) => updateRowLen(e.target.value));
 
     // Add tier button
     el("addTierBtn").addEventListener("click", () => {
@@ -419,12 +694,13 @@ window.TierApp = window.TierApp || {};
     });
 
     // Tier context menu actions
-    el("tierContextMenu").addEventListener("click", (e) => {
+    el("tierContextMenu").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn || btn.disabled || !activeTierCtxId) return;
       const action = btn.getAttribute("data-action");
       const tierId = activeTierCtxId;
       const idx = ns.state.tiers.findIndex((t) => t.id === tierId);
+      const tier = ns.state.tiers[idx];
       closeAllContextMenus();
 
       if (action === "edit") {
@@ -441,13 +717,20 @@ window.TierApp = window.TierApp || {};
         ns.clearTierItems(tierId);
         renderWorkspace();
       } else if (action === "delete") {
+        const tierName = tier ? tier.name.replace(/\s+/g, " ").trim() : "";
+        const confirmed = await showConfirmModal({
+          title: "Удалить тир?",
+          message: `Тир «${tierName}» будет удалён, а все его элементы вернутся на панель элементов.`,
+          confirmLabel: "Удалить",
+        });
+        if (!confirmed) return;
         ns.deleteTier(tierId);
         renderWorkspace();
       }
     });
 
     // Item context menu actions
-    el("itemContextMenu").addEventListener("click", (e) => {
+    el("itemContextMenu").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn || btn.disabled || !activeItemCtxId) return;
       const action = btn.getAttribute("data-action");
@@ -459,6 +742,12 @@ window.TierApp = window.TierApp || {};
       } else if (action === "duplicate") {
         if (ns.duplicateItem(itemId)) renderWorkspace();
       } else if (action === "delete-item") {
+        const confirmed = await showConfirmModal({
+          title: "Удалить элемент?",
+          message: "Выбранный элемент будет безвозвратно удалён из текущего тирлиста.",
+          confirmLabel: "Удалить",
+        });
+        if (!confirmed) return;
         ns.deleteItem(itemId);
         renderWorkspace();
       }
@@ -466,19 +755,19 @@ window.TierApp = window.TierApp || {};
 
     // Tier modal controls
     buildTierColorSwatches();
+    setupTierColorPickerEvents();
     el("tierNameInput").addEventListener("input", (e) => {
       el("tierColorPreview").textContent = e.target.value || "Tier";
     });
-    el("tierColorInput").addEventListener("input", (e) => setTierModalColor(e.target.value));
-    el("tierColorHexInput").addEventListener("change", (e) => {
+    el("tierColorHexInput").addEventListener("input", (e) => {
       const val = e.target.value.trim();
       if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-        setTierModalColor(val);
+        setTierModalColor(val, true);
       }
     });
     el("saveTierModalBtn").addEventListener("click", () => {
       const name = el("tierNameInput").value;
-      const color = el("tierColorInput").value;
+      const color = tierModalState.hex;
       if (tierModalState.mode === "edit" && tierModalState.tierId) {
         ns.updateTier(tierModalState.tierId, name, color);
       } else {
@@ -575,12 +864,47 @@ window.TierApp = window.TierApp || {};
       }
     });
 
-    // Export PNG
+    // Reset workspace to initial default state
+    el("resetWorkspaceBtn").addEventListener("click", async () => {
+      const confirmed = await showConfirmModal({
+        title: "Сбросить тирлист?",
+        message:
+          "Текущие тиры, элементы и расстановка будут сброшены к изначальному виду (S–D, длина строки 8). Кэшированные конфигурации сохранятся.",
+        confirmLabel: "Сбросить",
+      });
+      if (!confirmed) return;
+
+      try {
+        const res = await window.pywebview.api.reset_workspace();
+        if (res && res.state) {
+          ns.loadWorkspaceSnapshot(res.state);
+          applyItemsPerRow(ns.state.itemsPerRow);
+          renderWorkspace();
+          el("configModalBackdrop").classList.remove("is-open");
+          showToast("Тирлист сброшен к изначальному виду", "success");
+        }
+      } catch (err) {
+        showToast(`Ошибка сброса: ${err}`, "error");
+      }
+    });
+
+    // Export PNG — opens preview modal first
     el("exportPngBtn").addEventListener("click", async () => {
       try {
-        const pngDataUrl = await ns.renderTierListToPngDataUrl();
-        const res = await window.pywebview.api.export_png_dialog(pngDataUrl);
+        el("exportRowLenInput").value = String(ns.state.itemsPerRow);
+        el("exportModalBackdrop").classList.add("is-open");
+        await refreshExportPreview();
+      } catch (err) {
+        showToast(`Ошибка рендера PNG: ${err}`, "error");
+      }
+    });
+
+    el("confirmExportPngBtn").addEventListener("click", async () => {
+      if (!pendingExportPngDataUrl) return;
+      try {
+        const res = await window.pywebview.api.export_png_dialog(pendingExportPngDataUrl);
         if (res && !res.cancelled) {
+          el("exportModalBackdrop").classList.remove("is-open");
           showToast("Тирлист экспортирован в PNG", "success");
         }
       } catch (err) {

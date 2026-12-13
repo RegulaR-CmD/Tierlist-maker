@@ -18,7 +18,7 @@ from app.image_ops import (
     process_quick_add_file,
 )
 from app.paths import PortablePaths
-from app.storage import PortableStorage, build_config_payload
+from app.storage import PortableStorage, build_config_payload, default_workspace_state
 
 
 def _new_item_id() -> str:
@@ -73,6 +73,14 @@ class TierListApi:
     def save_session(self, state: dict[str, Any]) -> dict[str, Any]:
         self.storage.save_session(state)
         return {"ok": True}
+
+    def reset_workspace(self) -> dict[str, Any]:
+        default_state = default_workspace_state(8)
+        self.storage.save_session(default_state)
+        settings = self.storage.load_settings()
+        settings["itemsPerRow"] = 8
+        saved_settings = self.storage.save_settings(settings)
+        return {"ok": True, "state": default_state, "settings": saved_settings}
 
     def pick_and_quick_add_images(self) -> dict[str, Any]:
         win = self._require_window()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,11 +39,16 @@ def _safe_id(raw_id: str | None) -> str:
     return f"cfg-{uuid.uuid4().hex[:12]}"
 
 
+_WRITE_LOCK = threading.Lock()
+
+
 def _atomic_write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
-    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp_path.replace(path)
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    with _WRITE_LOCK:
+        tmp_path = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+        tmp_path.write_text(text, encoding="utf-8")
+        tmp_path.replace(path)
 
 
 def _read_json(path: Path) -> Any:
@@ -51,7 +57,7 @@ def _read_json(path: Path) -> Any:
 
 def default_workspace_state(items_per_row: int = 8) -> dict[str, Any]:
     return {
-        "itemsPerRow": max(2, min(24, int(items_per_row))),
+        "itemsPerRow": max(1, min(24, int(items_per_row))),
         "tiers": [dict(t, itemIds=[]) for t in DEFAULT_TIERS],
         "items": {},
         "unplacedItemIds": [],
@@ -90,7 +96,7 @@ def normalize_workspace_state(raw: Any, normalize_images: bool = False) -> dict[
 
     items_per_row = raw.get("itemsPerRow", 8)
     try:
-        items_per_row = max(2, min(24, int(items_per_row)))
+        items_per_row = max(1, min(24, int(items_per_row)))
     except (TypeError, ValueError):
         items_per_row = 8
 
@@ -228,7 +234,7 @@ class PortableStorage:
                         theme = "dark"
                     items_per_row = data.get("itemsPerRow", 8)
                     try:
-                        items_per_row = max(2, min(24, int(items_per_row)))
+                        items_per_row = max(1, min(24, int(items_per_row)))
                     except (TypeError, ValueError):
                         items_per_row = 8
                     return {"theme": theme, "itemsPerRow": items_per_row}
@@ -241,7 +247,7 @@ class PortableStorage:
         if theme not in ("dark", "light"):
             theme = "dark"
         try:
-            items_per_row = max(2, min(24, int(settings.get("itemsPerRow", 8))))
+            items_per_row = max(1, min(24, int(settings.get("itemsPerRow", 8))))
         except (TypeError, ValueError):
             items_per_row = 8
         clean = {"theme": theme, "itemsPerRow": items_per_row}

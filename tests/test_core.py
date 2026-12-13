@@ -135,3 +135,12 @@ def test_config_with_and_without_placements_and_cache(tmp_path: Path) -> None:
 
     assert storage.delete_cached_config("cfg1") is True
     assert len(storage.list_cached_configs()) == 1
+
+
+def test_min_row_length_one_is_supported(tmp_path: Path) -> None:
+    paths = PortablePaths.create(tmp_path / "AppMin1")
+    storage = PortableStorage(paths)
+    saved = storage.save_settings({"theme": "light", "itemsPerRow": 1})
+    assert saved["itemsPerRow"] == 1
+    assert storage.load_settings()["itemsPerRow"] == 1
+

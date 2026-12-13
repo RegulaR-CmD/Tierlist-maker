@@ -67,7 +67,7 @@ window.TierApp = window.TierApp || {};
     const itemSize = ns.state.itemMasterSize || 160;
     const labelWidth = 220;
     const border = 3;
-    const itemsPerRow = Math.max(2, ns.state.itemsPerRow || 8);
+    const itemsPerRow = Math.max(1, ns.state.itemsPerRow || 8);
 
     const rowHeights = tiers.map((tier) => {
       const subRows = Math.max(1, Math.ceil(tier.itemIds.length / itemsPerRow));
