@@ -188,6 +188,11 @@ def test_updater_version_comparison_and_asset_selection() -> None:
     assert select_platform_asset(assets, "darwin")["name"] == "tierlist-maker-v1-macos.zip"
     assert select_platform_asset(assets, "linux") is None
 
+    from build_portable import archive_filename
+
+    assert archive_filename("win32", "1.1.0") == "tierlist-maker-v1.1.0-windows.zip"
+    assert archive_filename("darwin", "1.1.0") == "tierlist-maker-v1.1.0-macos.zip"
+
 
 def test_updater_fetch_and_stage_preserves_data(tmp_path: Path, monkeypatch) -> None:
     import http.server

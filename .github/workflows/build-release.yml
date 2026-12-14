@@ -33,11 +33,11 @@ jobs:
       - name: Build Windows portable archive
         run: python build_portable.py
 
-      - name: Upload tierlist-maker-v1-windows.zip
+      - name: Upload Windows archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tierlist-maker-v1-windows
-          path: tierlist-maker-v1-windows.zip
+          name: tierlist-maker-windows
+          path: tierlist-maker-*-windows.zip
 
   build-macos:
     runs-on: macos-latest
@@ -65,11 +65,11 @@ jobs:
       - name: Build macOS .app archive
         run: python build_portable.py
 
-      - name: Upload tierlist-maker-v1-macos.zip
+      - name: Upload macOS archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tierlist-maker-v1-macos
-          path: tierlist-maker-v1-macos.zip
+          name: tierlist-maker-macos
+          path: tierlist-maker-*-macos.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -81,16 +81,16 @@ jobs:
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          name: tierlist-maker-v1-windows
+          name: tierlist-maker-windows
 
       - name: Download macOS artifact
         uses: actions/download-artifact@v4
         with:
-          name: tierlist-maker-v1-macos
+          name: tierlist-maker-macos
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            tierlist-maker-v1-windows.zip
-            tierlist-maker-v1-macos.zip
+            tierlist-maker-*-windows.zip
+            tierlist-maker-*-macos.zip

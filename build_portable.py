@@ -9,8 +9,20 @@ import sys
 import zipfile
 from pathlib import Path
 
+from app.version import APP_VERSION
 
 APP_NAME = "Tierlist Maker"
+
+
+def archive_filename(platform_name: str | None = None, version: str = APP_VERSION) -> str:
+    """Return release archive filename using the current version (e.g. tierlist-maker-v1.1.0-windows.zip)."""
+    plat = platform_name or sys.platform
+    ver_tag = f"v{str(version).lstrip('vV')}"
+    if plat == "win32":
+        return f"tierlist-maker-{ver_tag}-windows.zip"
+    if plat == "darwin":
+        return f"tierlist-maker-{ver_tag}-macos.zip"
+    return f"tierlist-maker-{ver_tag}-{plat}.zip"
 
 
 def main() -> None:
@@ -43,7 +55,7 @@ def main() -> None:
 
     if sys.platform == "win32":
         bundle_root = dist_dir / APP_NAME
-        archive_path = root / "tierlist-maker-v1-windows.zip"
+        archive_path = root / archive_filename("win32")
         if archive_path.exists():
             archive_path.unlink()
         with zipfile.ZipFile(
@@ -56,7 +68,7 @@ def main() -> None:
         print(f"Windows archive created: {archive_path} ({archive_path.stat().st_size} bytes)")
     elif sys.platform == "darwin":
         app_bundle = dist_dir / f"{APP_NAME}.app"
-        archive_path = root / "tierlist-maker-v1-macos.zip"
+        archive_path = root / archive_filename("darwin")
         if archive_path.exists():
             archive_path.unlink()
         subprocess.check_call(
