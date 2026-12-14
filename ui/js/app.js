@@ -1374,7 +1374,12 @@ window.TierApp = window.TierApp || {};
     const statusDetails = el("updateStatusDetails");
     const notesEl = el("updateReleaseNotes");
     const openUrlBtn = el("openReleaseUrlBtn");
+    const checkBtn = el("checkUpdatesBtn");
     const installBtn = el("installUpdateBtn");
+    const setActionButtons = (showInstall) => {
+      installBtn.style.display = showInstall ? "inline-flex" : "none";
+      checkBtn.style.display = showInstall ? "none" : "inline-flex";
+    };
 
     if (!latestUpdateInfo) {
       dot.classList.remove("is-visible");
@@ -1382,7 +1387,7 @@ window.TierApp = window.TierApp || {};
       statusDetails.textContent = "Нажмите «Проверить», чтобы узнать о новых релизах.";
       notesEl.style.display = "none";
       openUrlBtn.style.display = "none";
-      installBtn.style.display = "none";
+      setActionButtons(false);
       return;
     }
 
@@ -1392,7 +1397,7 @@ window.TierApp = window.TierApp || {};
       statusDetails.textContent = latestUpdateInfo.error || "Проверьте подключение к интернету.";
       notesEl.style.display = "none";
       openUrlBtn.style.display = "inline-flex";
-      installBtn.style.display = "none";
+      setActionButtons(false);
       return;
     }
 
@@ -1402,7 +1407,7 @@ window.TierApp = window.TierApp || {};
       statusDetails.textContent = latestUpdateInfo.message || "На GitHub ещё нет опубликованных релизов.";
       notesEl.style.display = "none";
       openUrlBtn.style.display = "inline-flex";
-      installBtn.style.display = "none";
+      setActionButtons(false);
       return;
     }
 
@@ -1423,16 +1428,16 @@ window.TierApp = window.TierApp || {};
           ? "Все локальные данные и настройки в data/ будут сохранены."
           : "Автообновление работает в собранном билде; в исходниках используйте git pull.";
         statusDetails.textContent = `Архив: ${latestUpdateInfo.asset.name}${sizeStr ? ` (${sizeStr})` : ""}. ${modeHint}`;
-        installBtn.style.display = appMeta.isFrozen ? "inline-flex" : "none";
+        setActionButtons(Boolean(appMeta.isFrozen));
       } else {
         statusDetails.textContent = "В релизе нет архива для вашей ОС. Вы можете открыть страницу релиза на GitHub.";
-        installBtn.style.display = "none";
+        setActionButtons(false);
       }
     } else {
       dot.classList.remove("is-visible");
       statusTitle.textContent = "Установлена актуальная версия";
       statusDetails.textContent = `Последний релиз на GitHub: ${latestUpdateInfo.tagName}`;
-      installBtn.style.display = "none";
+      setActionButtons(false);
     }
   }
 
