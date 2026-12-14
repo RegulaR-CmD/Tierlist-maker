@@ -17,6 +17,16 @@ window.TierApp = window.TierApp || {};
   let confirmResolver = null;
   let pendingExportPngDataUrl = null;
   let editingDescItemId = null;
+  const webState = {
+    query: "",
+    lastSearchedQuery: "",
+    nextOffset: 1,
+    results: [],
+    selectedIndex: -1,
+    actionToken: 0,
+    savedScrollTop: 0,
+  };
+  let webAutoSearchTimer = null;
   let appMeta = {
     appVersion: "1.0.0",
     isFrozen: false,
@@ -691,7 +701,11 @@ window.TierApp = window.TierApp || {};
           return;
         }
         for (const backdrop of document.querySelectorAll(".modal-backdrop.is-open")) {
-          backdrop.classList.remove("is-open");
+          if (backdrop.id === "webBrowserModalBackdrop") {
+            cancelWebBrowserModal();
+          } else {
+            backdrop.classList.remove("is-open");
+          }
         }
       }
     });
@@ -710,13 +724,21 @@ window.TierApp = window.TierApp || {};
     for (const btn of document.querySelectorAll("[data-close-modal]")) {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-close-modal");
-        el(id).classList.remove("is-open");
+        if (id === "webBrowserModalBackdrop") {
+          cancelWebBrowserModal();
+        } else {
+          el(id).classList.remove("is-open");
+        }
       });
     }
     for (const backdrop of document.querySelectorAll(".modal-backdrop:not(#confirmModalBackdrop)")) {
       backdrop.addEventListener("mousedown", (e) => {
         if (e.target === backdrop) {
-          backdrop.classList.remove("is-open");
+          if (backdrop.id === "webBrowserModalBackdrop") {
+            cancelWebBrowserModal();
+          } else {
+            backdrop.classList.remove("is-open");
+          }
         }
       });
     }
@@ -879,6 +901,286 @@ window.TierApp = window.TierApp || {};
       el("tierModalBackdrop").classList.remove("is-open");
       renderTierBoard();
     });
+
+    // Web image browser modal ("Из интернета")
+    const updateWebSelectionUi = () => {
+      const quickBtn = el("webBrowserQuickAddBtn");
+      const editorBtn = el("webBrowserSelectBtn");
+      const info = el("webSearchSelectedInfo");
+      const sel = webState.results[webState.selectedIndex];
+      quickBtn.disabled = !sel;
+      editorBtn.disabled = !sel;
+      info.textContent = sel
+        ? `Выбрано: ${sel.title || "Изображение"}`
+        : "Картинка не выбрана";
+      const cards = el("webSearchResultsGrid").querySelectorAll(".web-result-card");
+      cards.forEach((card, idx) => {
+        card.classList.toggle("is-selected", idx === webState.selectedIndex);
+      });
+    };
+
+    function cancelWebBrowserModal() {
+      webState.actionToken += 1;
+      clearTimeout(webAutoSearchTimer);
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.cancel_web_download) {
+        window.pywebview.api.cancel_web_download().catch(() => {});
+      }
+      el("webBrowserModalBackdrop").classList.remove("is-open");
+      el("webBrowserQuickAddBtn").textContent = "Добавить";
+      el("webBrowserSelectBtn").textContent = "Добавить через редактор";
+      updateWebSelectionUi();
+    }
+
+    function reopenWebBrowserWithState() {
+      el("webBrowserModalBackdrop").classList.add("is-open");
+      updateWebSelectionUi();
+      const area = el("webSearchResultsArea");
+      if (area) {
+        area.scrollTop = webState.savedScrollTop || 0;
+        requestAnimationFrame(() => {
+          area.scrollTop = webState.savedScrollTop || 0;
+        });
+      }
+    }
+
+    const quickAddSelectedWebImage = async () => {
+      const sel = webState.results[webState.selectedIndex];
+      if (!sel) return;
+      const myToken = ++webState.actionToken;
+      const quickBtn = el("webBrowserQuickAddBtn");
+      const editorBtn = el("webBrowserSelectBtn");
+      quickBtn.disabled = true;
+      editorBtn.disabled = true;
+      quickBtn.textContent = "Добавление...";
+      try {
+        const res = await window.pywebview.api.quick_add_web_image(
+          sel.imageUrl,
+          sel.thumbUrl || ""
+        );
+        if (
+          myToken !== webState.actionToken ||
+          !el("webBrowserModalBackdrop").classList.contains("is-open")
+        ) {
+          return;
+        }
+        if (res && res.cancelled) {
+          return;
+        }
+        if (res && res.ok && res.item) {
+          ns.addItemsToPool([res.item]);
+          renderItemsPool();
+          el("webBrowserModalBackdrop").classList.remove("is-open");
+          showToast("Элемент добавлен на панель", "success");
+        } else {
+          showToast((res && res.error) || "Не удалось загрузить изображение", "error");
+        }
+      } catch (err) {
+        if (myToken === webState.actionToken) {
+          showToast(`Ошибка добавления: ${err}`, "error");
+        }
+      } finally {
+        if (myToken === webState.actionToken) {
+          quickBtn.textContent = "Добавить";
+          updateWebSelectionUi();
+        }
+      }
+    };
+
+    const importSelectedWebImage = async () => {
+      const sel = webState.results[webState.selectedIndex];
+      if (!sel) return;
+      const myToken = ++webState.actionToken;
+      const area = el("webSearchResultsArea");
+      webState.savedScrollTop = area ? area.scrollTop : 0;
+      const quickBtn = el("webBrowserQuickAddBtn");
+      const selectBtn = el("webBrowserSelectBtn");
+      quickBtn.disabled = true;
+      selectBtn.disabled = true;
+      selectBtn.textContent = "Загрузка...";
+      try {
+        const res = await window.pywebview.api.download_web_image_for_editor(
+          sel.imageUrl,
+          sel.thumbUrl || ""
+        );
+        if (
+          myToken !== webState.actionToken ||
+          !el("webBrowserModalBackdrop").classList.contains("is-open")
+        ) {
+          return;
+        }
+        if (res && res.cancelled) {
+          return;
+        }
+        if (res && res.ok && res.image) {
+          el("webBrowserModalBackdrop").classList.remove("is-open");
+          ns.openItemEditor(res.image, { onCancel: reopenWebBrowserWithState });
+        } else {
+          showToast((res && res.error) || "Не удалось загрузить изображение", "error");
+        }
+      } catch (err) {
+        if (myToken === webState.actionToken) {
+          showToast(`Ошибка загрузки: ${err}`, "error");
+        }
+      } finally {
+        if (myToken === webState.actionToken) {
+          selectBtn.textContent = "Добавить через редактор";
+          updateWebSelectionUi();
+        }
+      }
+    };
+
+    const renderWebResults = (append = false) => {
+      const grid = el("webSearchResultsGrid");
+      const emptyEl = el("webSearchEmptyState");
+      if (!append) {
+        grid.innerHTML = "";
+      }
+      if (webState.results.length === 0) {
+        emptyEl.style.display = "flex";
+        el("webLoadMoreWrap").style.display = "none";
+        updateWebSelectionUi();
+        return;
+      }
+      emptyEl.style.display = "none";
+      const startIndex = append ? grid.children.length : 0;
+      for (let i = startIndex; i < webState.results.length; i++) {
+        const item = webState.results[i];
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "web-result-card";
+        card.title = item.title || "";
+
+        const thumbWrap = document.createElement("div");
+        thumbWrap.className = "web-result-thumb-wrap";
+        const img = document.createElement("img");
+        img.className = "web-result-thumb";
+        img.src = item.thumbUrl || item.imageUrl;
+        img.alt = "";
+        img.decoding = "async";
+        img.onerror = () => {
+          if (img.src !== item.imageUrl) {
+            img.src = item.imageUrl;
+          }
+        };
+        thumbWrap.appendChild(img);
+
+        const caption = document.createElement("div");
+        caption.className = "web-result-title";
+        caption.textContent = item.title || "Изображение";
+
+        card.appendChild(thumbWrap);
+        card.appendChild(caption);
+
+        card.addEventListener("click", () => {
+          webState.selectedIndex = i;
+          updateWebSelectionUi();
+        });
+        card.addEventListener("dblclick", () => {
+          webState.selectedIndex = i;
+          updateWebSelectionUi();
+          importSelectedWebImage();
+        });
+        grid.appendChild(card);
+      }
+      updateWebSelectionUi();
+    };
+
+    const runWebSearch = async (append = false) => {
+      clearTimeout(webAutoSearchTimer);
+      const query = el("webSearchInput").value.trim();
+      if (!query) {
+        showToast("Введите поисковый запрос", "error");
+        return;
+      }
+      const submitBtn = el("webSearchSubmitBtn");
+      const loadMoreBtn = el("webLoadMoreBtn");
+      const emptyEl = el("webSearchEmptyState");
+      submitBtn.disabled = true;
+      loadMoreBtn.disabled = true;
+
+      if (!append) {
+        webState.query = query;
+        webState.lastSearchedQuery = query;
+        webState.nextOffset = 1;
+        webState.results = [];
+        webState.selectedIndex = -1;
+        el("webSearchResultsGrid").innerHTML = "";
+        el("webLoadMoreWrap").style.display = "none";
+        emptyEl.textContent = "Поиск изображений...";
+        emptyEl.style.display = "flex";
+        updateWebSelectionUi();
+      }
+
+      try {
+        const res = await window.pywebview.api.search_web_images(
+          webState.query,
+          append ? webState.nextOffset : 1
+        );
+        if (!res || !res.ok) {
+          if (!append) {
+            emptyEl.textContent = (res && res.error) || "Не удалось выполнить поиск";
+            emptyEl.style.display = "flex";
+          } else {
+            showToast((res && res.error) || "Ошибка подгрузки результатов", "error");
+          }
+          return;
+        }
+
+        const incoming = Array.isArray(res.results) ? res.results : [];
+        if (!append && incoming.length === 0) {
+          emptyEl.textContent = "По вашему запросу ничего не найдено";
+          emptyEl.style.display = "flex";
+          return;
+        }
+        webState.results = append ? webState.results.concat(incoming) : incoming;
+        webState.nextOffset = res.nextOffset || (webState.results.length + 1);
+        el("webLoadMoreWrap").style.display = res.hasMore ? "flex" : "none";
+        renderWebResults(append);
+      } catch (err) {
+        if (!append) {
+          emptyEl.textContent = `Ошибка поиска: ${err}`;
+          emptyEl.style.display = "flex";
+        } else {
+          showToast(`Ошибка поиска: ${err}`, "error");
+        }
+      } finally {
+        submitBtn.disabled = false;
+        loadMoreBtn.disabled = false;
+      }
+    };
+
+    el("webSearchAddBtn").addEventListener("click", () => {
+      el("webBrowserModalBackdrop").classList.add("is-open");
+      setTimeout(() => {
+        el("webSearchInput").focus();
+        el("webSearchInput").select();
+      }, 30);
+    });
+    el("webSearchSubmitBtn").addEventListener("click", () => runWebSearch(false));
+    el("webLoadMoreBtn").addEventListener("click", () => runWebSearch(true));
+    el("webSearchInput").addEventListener("input", () => {
+      clearTimeout(webAutoSearchTimer);
+      const q = el("webSearchInput").value.trim();
+      if (!q || q === webState.lastSearchedQuery) {
+        return;
+      }
+      webAutoSearchTimer = setTimeout(() => {
+        if (!el("webBrowserModalBackdrop").classList.contains("is-open")) return;
+        const current = el("webSearchInput").value.trim();
+        if (current && current !== webState.lastSearchedQuery) {
+          runWebSearch(false);
+        }
+      }, 550);
+    });
+    el("webSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runWebSearch(false);
+      }
+    });
+    el("webBrowserCancelBtn").addEventListener("click", cancelWebBrowserModal);
+    el("webBrowserQuickAddBtn").addEventListener("click", quickAddSelectedWebImage);
+    el("webBrowserSelectBtn").addEventListener("click", importSelectedWebImage);
 
     // Quick add button (standard dialog)
     el("quickAddBtn").addEventListener("click", async () => {

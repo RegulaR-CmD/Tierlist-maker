@@ -52,6 +52,7 @@ window.TierApp = window.TierApp || {};
   let stageInteraction = null;
   let textDragActive = false;
   let textDragOffset = { x: 0, y: 0 };
+  let currentOnCancel = null;
   let onItemCreated = () => {};
   let onToast = () => {};
 
@@ -508,7 +509,11 @@ window.TierApp = window.TierApp || {};
     }
   }
 
-  function openItemEditor() {
+  function openItemEditor(initialImagePayload = null, editorOptions = {}) {
+    currentOnCancel =
+      editorOptions && typeof editorOptions.onCancel === "function"
+        ? editorOptions.onCancel
+        : null;
     editorState.image = null;
     editorState.imgWidth = 0;
     editorState.imgHeight = 0;
@@ -547,7 +552,16 @@ window.TierApp = window.TierApp || {};
 
     syncCropInputs();
     el("itemEditorBackdrop").classList.add("is-open");
-    requestAnimationFrame(() => renderAll());
+    if (initialImagePayload) {
+      loadEditorImageFromPayload(initialImagePayload)
+        .then(() => requestAnimationFrame(() => renderAll()))
+        .catch((err) => {
+          onToast(`Ошибка загрузки изображения: ${err}`, "error");
+        });
+    } else {
+      renderAll();
+      requestAnimationFrame(() => renderAll());
+    }
   }
 
   function initEditor(options) {
@@ -683,6 +697,15 @@ window.TierApp = window.TierApp || {};
       });
     }
 
+    el("editorCancelBtn").addEventListener("click", () => {
+      el("itemEditorBackdrop").classList.remove("is-open");
+      const onCancel = currentOnCancel;
+      currentOnCancel = null;
+      if (onCancel) {
+        onCancel();
+      }
+    });
+
     el("editorAddItemBtn").addEventListener("click", () => {
       if (!editorState.image && !editorState.text.trim() && editorState.bgTransparent) {
         onToast("Выберите изображение, цвет фона или добавьте текст", "error");
@@ -696,6 +719,7 @@ window.TierApp = window.TierApp || {};
         dataUrl,
       };
       ns.addItemsToPool([item]);
+      currentOnCancel = null;
       el("itemEditorBackdrop").classList.remove("is-open");
       onItemCreated();
       onToast("Элемент добавлен на панель", "success");

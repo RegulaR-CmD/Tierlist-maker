@@ -60,7 +60,7 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME#v}"
           VER="${VER#V}"
-          python -c "from pathlib import Path; p=Path('app/version.py'); p.write_text(p.read_text().replace('APP_VERSION = \"1.0.0\"', f'APP_VERSION = \"${VER}\"'))"
+          python -c "import re; from pathlib import Path; p=Path('app/version.py'); p.write_text(re.sub(r'APP_VERSION = \".*\"', f'APP_VERSION = \"${VER}\"', p.read_text()))"
 
       - name: Build macOS .app archive
         run: python build_portable.py

@@ -67,6 +67,7 @@
           <div class="items-panel-actions">
             <button type="button" class="btn btn-sm" id="quickAddBtn">Быстрое добавление</button>
             <button type="button" class="btn btn-sm btn-primary" id="normalAddBtn">Обычное добавление</button>
+            <button type="button" class="btn btn-sm" id="webSearchAddBtn">Из интернета</button>
           </div>
         </div>
 
@@ -286,7 +287,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn" data-close-modal="itemEditorBackdrop">Отмена</button>
+        <button type="button" class="btn" id="editorCancelBtn">Отмена</button>
         <button type="button" class="btn btn-primary" id="editorAddItemBtn">Добавить в панель</button>
       </div>
     </div>
@@ -421,6 +422,45 @@
         <div class="row-inline">
           <button type="button" class="btn" id="checkUpdatesBtn">Проверить</button>
           <button type="button" class="btn btn-primary" id="installUpdateBtn" style="display: none;">Обновить и перезапустить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Web Image Browser -->
+  <div class="modal-backdrop" id="webBrowserModalBackdrop">
+    <div class="modal modal-web" role="dialog" aria-modal="true" aria-labelledby="webBrowserModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="webBrowserModalTitle">Поиск изображений в интернете</h3>
+        <button type="button" class="modal-close" data-close-modal="webBrowserModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="web-search-bar">
+          <input
+            type="text"
+            id="webSearchInput"
+            class="input"
+            placeholder="Введите запрос или вставьте прямую ссылку на изображение..."
+          />
+          <button type="button" class="btn btn-primary" id="webSearchSubmitBtn">Найти</button>
+        </div>
+
+        <div class="web-results-area" id="webSearchResultsArea">
+          <div class="web-results-empty" id="webSearchEmptyState">
+            Введите поисковый запрос и нажмите «Найти»
+          </div>
+          <div class="web-results-grid" id="webSearchResultsGrid"></div>
+          <div class="web-load-more-wrap" id="webLoadMoreWrap" style="display: none;">
+            <button type="button" class="btn btn-sm" id="webLoadMoreBtn">Загрузить ещё</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <span class="items-panel-hint" id="webSearchSelectedInfo">Картинка не выбрана</span>
+        <div class="row-inline">
+          <button type="button" class="btn" id="webBrowserCancelBtn">Отмена</button>
+          <button type="button" class="btn" id="webBrowserQuickAddBtn" disabled>Добавить</button>
+          <button type="button" class="btn btn-primary" id="webBrowserSelectBtn" disabled>Добавить через редактор</button>
         </div>
       </div>
     </div>

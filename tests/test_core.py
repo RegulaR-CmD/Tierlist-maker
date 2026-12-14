@@ -360,6 +360,89 @@ def test_item_descriptions_persist_across_session_cache_and_export(tmp_path: Pat
     assert "description" not in imported["state"]["items"]["i2"]
 
 
+def test_web_search_parsing_and_download_with_fallback(tmp_path: Path) -> None:
+    import http.server
+    import threading
+    from app.web_search import (
+        download_image_for_editor,
+        download_image_for_quick_add,
+        parse_bing_images_html,
+        search_images,
+    )
+
+    sample_html = (
+        '<a class="iusc" m="{&quot;murl&quot;:&quot;https://example.com/a.png&quot;,'
+        '&quot;turl&quot;:&quot;https://ts1.mm.bing.net/th?id=1&quot;,&quot;t&quot;:&quot;Alpha&quot;}"></a>'
+        '<a class="iusc" m="{&quot;murl&quot;:&quot;ftp://bad.example.com/b.png&quot;,'
+        '&quot;turl&quot;:&quot;https://ts1.mm.bing.net/th?id=2&quot;,&quot;t&quot;:&quot;Bad&quot;}"></a>'
+    )
+    parsed = parse_bing_images_html(sample_html)
+    assert len(parsed) == 1
+    assert parsed[0]["imageUrl"] == "https://example.com/a.png"
+    assert parsed[0]["title"] == "Alpha"
+
+    direct = search_images("https://example.com/pic.png")
+    assert direct["ok"] is True
+    assert len(direct["results"]) == 1
+    assert direct["results"][0]["imageUrl"] == "https://example.com/pic.png"
+
+    rejected = download_image_for_editor("file:///C:/Windows/win.ini")
+    assert rejected["ok"] is False
+
+    png_bytes = _make_png_bytes(300, 150, (40, 160, 240, 255))
+
+    class ImgHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/thumb.png":
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
+                self.wfile.write(png_bytes)
+            else:
+                self.send_response(403)
+                self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ImgHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        res = download_image_for_editor(f"{base}/blocked.png", fallback_url=f"{base}/thumb.png")
+        assert res["ok"] is True
+        assert res["usedFallback"] is True
+        assert res["image"]["width"] == 300
+        assert res["image"]["height"] == 150
+
+        quick_res = download_image_for_quick_add(
+            f"{base}/blocked.png", fallback_url=f"{base}/thumb.png"
+        )
+        assert quick_res["ok"] is True
+        assert quick_res["usedFallback"] is True
+        quick_img = Image.open(io.BytesIO(decode_data_url(quick_res["dataUrl"])))
+        assert quick_img.size == (ITEM_MASTER_SIZE, ITEM_MASTER_SIZE)
+
+        import threading
+        ev = threading.Event()
+        ev.set()
+        cancelled_res = download_image_for_editor(
+            f"{base}/thumb.png", fallback_url=f"{base}/thumb.png", cancel_event=ev
+        )
+        assert cancelled_res["ok"] is False
+        assert cancelled_res.get("cancelled") is True
+
+        cancelled_quick = download_image_for_quick_add(
+            f"{base}/thumb.png", fallback_url=f"{base}/thumb.png", cancel_event=ev
+        )
+        assert cancelled_quick["ok"] is False
+        assert cancelled_quick.get("cancelled") is True
+    finally:
+        srv.shutdown()
+
+
+
 
 
 

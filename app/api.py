@@ -28,6 +28,11 @@ from app.updater import (
     stage_and_prepare_updater,
 )
 from app.version import APP_VERSION, GITHUB_REPO_URL
+from app.web_search import (
+    download_image_for_editor,
+    download_image_for_quick_add,
+    search_images,
+)
 
 
 def _new_item_id() -> str:
@@ -55,6 +60,8 @@ class TierListApi:
         self.paths = paths
         self.storage = storage
         self._window: webview.Window | None = None
+        self._web_download_lock = threading.Lock()
+        self._web_cancel_event: threading.Event | None = None
 
     def attach_window(self, window: webview.Window) -> None:
         self._window = window
@@ -320,3 +327,54 @@ class TierListApi:
             target = GITHUB_REPO_URL
         webbrowser.open(target)
         return {"ok": True}
+
+    def search_web_images(self, query: str, offset: int = 1) -> dict[str, Any]:
+        return search_images(query=query, offset=offset)
+
+    def _begin_web_download(self) -> threading.Event:
+        with self._web_download_lock:
+            if self._web_cancel_event is not None:
+                self._web_cancel_event.set()
+            ev = threading.Event()
+            self._web_cancel_event = ev
+            return ev
+
+    def _end_web_download(self, ev: threading.Event) -> None:
+        with self._web_download_lock:
+            if self._web_cancel_event is ev:
+                self._web_cancel_event = None
+
+    def cancel_web_download(self) -> dict[str, Any]:
+        with self._web_download_lock:
+            if self._web_cancel_event is not None:
+                self._web_cancel_event.set()
+        return {"ok": True}
+
+    def download_web_image_for_editor(
+        self, image_url: str, fallback_url: str = ""
+    ) -> dict[str, Any]:
+        ev = self._begin_web_download()
+        try:
+            return download_image_for_editor(
+                image_url=image_url, fallback_url=fallback_url, cancel_event=ev
+            )
+        finally:
+            self._end_web_download(ev)
+
+    def quick_add_web_image(
+        self, image_url: str, fallback_url: str = ""
+    ) -> dict[str, Any]:
+        ev = self._begin_web_download()
+        try:
+            res = download_image_for_quick_add(
+                image_url=image_url, fallback_url=fallback_url, cancel_event=ev
+            )
+            if not res.get("ok"):
+                return res
+            return {
+                "ok": True,
+                "item": {"id": _new_item_id(), "dataUrl": res["dataUrl"]},
+                "usedFallback": res.get("usedFallback", False),
+            }
+        finally:
+            self._end_web_download(ev)
