@@ -236,26 +236,6 @@ window.TierApp = window.TierApp || {};
     return moveItem(itemId, "pool", state.unplacedItemIds.length);
   }
 
-  function duplicateItem(itemId) {
-    const src = state.items[itemId];
-    if (!src) return null;
-    const copyId = uid("item");
-    const copyObj = { id: copyId, dataUrl: src.dataUrl };
-    if (src.description) {
-      copyObj.description = src.description;
-    }
-    state.items[copyId] = copyObj;
-    const loc = findItemLocation(itemId);
-    if (loc) {
-      const list = getContainerList(loc.containerId);
-      list.splice(loc.index + 1, 0, copyId);
-    } else {
-      state.unplacedItemIds.push(copyId);
-    }
-    scheduleSessionSave();
-    return copyId;
-  }
-
   function updateItemDescription(itemId, description) {
     const item = state.items[itemId];
     if (!item) return false;
@@ -296,7 +276,6 @@ window.TierApp = window.TierApp || {};
   ns.clearTierItems = clearTierItems;
   ns.deleteTier = deleteTier;
   ns.returnItemToPool = returnItemToPool;
-  ns.duplicateItem = duplicateItem;
   ns.updateItemDescription = updateItemDescription;
   ns.deleteItem = deleteItem;
 })(window.TierApp);

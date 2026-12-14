@@ -837,8 +837,6 @@ window.TierApp = window.TierApp || {};
         openItemDescriptionModal(itemId);
       } else if (action === "return-to-pool") {
         if (ns.returnItemToPool(itemId)) renderWorkspace();
-      } else if (action === "duplicate") {
-        if (ns.duplicateItem(itemId)) renderWorkspace();
       } else if (action === "delete-item") {
         const confirmed = await showConfirmModal({
           title: "Удалить элемент?",
