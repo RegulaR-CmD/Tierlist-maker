@@ -390,7 +390,7 @@
 
   <!-- Updates Modal -->
   <div class="modal-backdrop" id="updateModalBackdrop">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div class="modal modal-update" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
       <div class="modal-header">
         <h3 class="modal-title" id="updateModalTitle">Обновления программы</h3>
         <button type="button" class="modal-close" data-close-modal="updateModalBackdrop">&times;</button>
@@ -417,9 +417,9 @@
           <div class="update-notes" id="updateReleaseNotes" style="display: none;"></div>
         </div>
       </div>
-      <div class="modal-footer" style="justify-content: space-between;">
+      <div class="modal-footer modal-footer-nowrap">
         <button type="button" class="btn" id="openReleaseUrlBtn" style="display: none;">Открыть на GitHub</button>
-        <div class="row-inline">
+        <div class="row-inline row-nowrap">
           <button type="button" class="btn" id="checkUpdatesBtn">Проверить</button>
           <button type="button" class="btn btn-primary" id="installUpdateBtn" style="display: none;">Обновить и перезапустить</button>
         </div>

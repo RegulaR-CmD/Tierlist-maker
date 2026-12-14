@@ -618,6 +618,10 @@ textarea {
   max-width: 720px;
 }
 
+.modal-update {
+  max-width: 580px;
+}
+
 .modal-export {
   width: min(1140px, 94vw);
   max-width: min(1140px, 94vw);
@@ -690,6 +694,17 @@ textarea {
   justify-content: flex-end;
   gap: 10px;
   background: var(--bg-elevated);
+}
+
+.modal-footer-nowrap {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.row-nowrap {
+  flex-wrap: nowrap;
+  gap: 8px;
 }
 
 .confirm-message {

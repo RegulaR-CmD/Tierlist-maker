@@ -88,6 +88,11 @@ jobs:
         with:
           name: tierlist-maker-macos
 
+      - name: Remove old release for tag if re-released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete "${{ github.ref_name }}" --yes || true
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

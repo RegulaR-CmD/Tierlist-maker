@@ -287,6 +287,9 @@ def test_updater_fetch_and_stage_preserves_data(tmp_path: Path, monkeypatch) -> 
             script_path = Path(script_info["scriptPath"])
             assert script_path.exists()
             script_text = script_path.read_text(encoding="utf-8")
+            assert "EnableDelayedExpansion" in script_text
+            assert "!TRIES!" in script_text
+            assert 'findstr /R' in script_text
             assert 'rmdir /S /Q "%TARGET%\\_internal"' in script_text
             assert 'data' not in script_text.split('xcopy')[0] or 'UPDATES=' in script_text
             assert (paths.data_dir / "settings.json").exists()

@@ -236,17 +236,17 @@ def stage_and_prepare_updater(
         script_content = (
             "@echo off\r\n"
             "chcp 65001 >nul\r\n"
-            "setlocal\r\n"
+            "setlocal EnableDelayedExpansion\r\n"
             f'set "TARGET={app_root}"\r\n'
             f'set "SOURCE={new_root}"\r\n'
             f'set "UPDATES={updates_dir}"\r\n'
             f"set PID={pid}\r\n"
             "set /a TRIES=0\r\n"
             ":waitloop\r\n"
-            'tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul\r\n'
+            'tasklist /FI "PID eq %PID%" /NH 2>nul | findstr /R "\\<%PID%\\>" >nul\r\n'
             "if not errorlevel 1 (\r\n"
             "    set /a TRIES+=1\r\n"
-            "    if %TRIES% GEQ 30 goto proceed\r\n"
+            "    if !TRIES! GEQ 20 goto proceed\r\n"
             "    ping -n 2 127.0.0.1 >nul\r\n"
             "    goto waitloop\r\n"
             ")\r\n"
@@ -314,15 +314,16 @@ def stage_and_prepare_updater(
 
 
 def launch_updater_script(script_info: dict[str, Any]) -> None:
-    """Spawn the staged updater script detached so the app can exit immediately."""
+    """Spawn the staged updater script silently in background so the app can exit immediately."""
     script_path = script_info["scriptPath"]
     if sys.platform == "win32":
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
-            subprocess, "CREATE_NO_WINDOW", 0x08000000
-        )
+        create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         subprocess.Popen(
             ["cmd", "/c", script_path],
-            creationflags=flags,
+            creationflags=create_no_window,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
     else:
