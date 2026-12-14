@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import sys
 import threading
 import uuid
@@ -27,7 +28,7 @@ from app.updater import (
     launch_updater_script,
     stage_and_prepare_updater,
 )
-from app.version import APP_VERSION, GITHUB_REPO_URL
+from app.version import APP_VERSION, GITHUB_OWNER, GITHUB_REPO_URL
 from app.web_search import (
     download_image_for_editor,
     download_image_for_quick_add,
@@ -316,14 +317,22 @@ class TierListApi:
         try:
             script_info = stage_and_prepare_updater(self.paths, str(download_url or ""))
             launch_updater_script(script_info)
-            threading.Timer(0.25, win.destroy).start()
+
+            def _close_for_update() -> None:
+                try:
+                    win.destroy()
+                except Exception:
+                    os._exit(0)
+
+            threading.Timer(0.25, _close_for_update).start()
             return {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
     def open_release_url(self, url: str) -> dict[str, Any]:
-        target = str(url or GITHUB_REPO_URL)
-        if not target.startswith(GITHUB_REPO_URL):
+        target = str(url or GITHUB_REPO_URL).strip()
+        allowed_owner_prefix = f"https://github.com/{GITHUB_OWNER.lower()}/"
+        if not target.lower().startswith(allowed_owner_prefix):
             target = GITHUB_REPO_URL
         webbrowser.open(target)
         return {"ok": True}

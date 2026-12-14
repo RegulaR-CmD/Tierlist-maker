@@ -286,13 +286,28 @@ def test_updater_fetch_and_stage_preserves_data(tmp_path: Path, monkeypatch) -> 
             )
             script_path = Path(script_info["scriptPath"])
             assert script_path.exists()
-            script_text = script_path.read_text(encoding="utf-8")
-            assert "EnableDelayedExpansion" in script_text
-            assert "!TRIES!" in script_text
-            assert 'findstr /R' in script_text
-            assert 'rmdir /S /Q "%TARGET%\\_internal"' in script_text
-            assert 'data' not in script_text.split('xcopy')[0] or 'UPDATES=' in script_text
+            assert script_path.name == "apply_update.ps1"
+            script_text = script_path.read_text(encoding="utf-8-sig")
+            assert "Wait-Process -Id" in script_text
+            assert "Remove-Item -LiteralPath $internalDir" in script_text
+            assert "Copy-Item -LiteralPath $item.FullName -Destination $targetDir" in script_text
+            assert "if ($_.Name -eq 'data')" in script_text
+            assert "Start-Process -FilePath $exePath" in script_text
             assert (paths.data_dir / "settings.json").exists()
+
+            import subprocess
+
+            parse_cmd = (
+                f"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
+                f"'{str(script_path).replace(chr(39), chr(39)*2)}', [ref]$null, [ref]$e); "
+                f"exit $e.Count"
+            )
+            syntax_res = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", parse_cmd],
+                capture_output=True,
+                text=True,
+            )
+            assert syntax_res.returncode == 0, syntax_res.stderr
     finally:
         server.shutdown()
 
@@ -446,6 +461,116 @@ def test_web_search_parsing_and_download_with_fallback(tmp_path: Path) -> None:
         )
         assert cancelled_quick["ok"] is False
         assert cancelled_quick.get("cancelled") is True
+    finally:
+        srv.shutdown()
+
+
+def test_updater_atom_feed_picks_highest_version_and_canonical_links(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import http.server
+    import sys
+    import threading
+    from app import api as api_mod
+    from app import updater
+
+    monkeypatch.setattr(updater, "APP_VERSION", "1.1.1")
+
+    atom_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Release notes</title>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v1.1.0</id>
+    <updated>2026-12-14T05:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.0"/>
+    <title>v1.1.0</title>
+    <content type="html">&lt;p&gt;Re-released&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v1.1.2</id>
+    <updated>2026-12-14T04:18:06Z</updated>
+    <link rel="alternate" type="text/html" href="/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.2"/>
+    <title>v1.1.2</title>
+    <content type="html">&lt;p&gt;Fix update UI&lt;/p&gt;&lt;p&gt;Second line&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v1.1.1</id>
+    <updated>2026-12-14T04:15:05Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.1"/>
+    <title>v1.1.1</title>
+    <content type="html">&lt;p&gt;Cleanup&lt;/p&gt;</content>
+  </entry>
+</feed>
+""".encode("utf-8")
+
+    class WebHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            base = f"http://127.0.0.1:{self.server.server_port}"
+            if self.path == "/releases.atom":
+                body = atom_xml.replace(
+                    b"https://github.com/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.2",
+                    f"{base}/releases/tag/v1.1.2".encode("utf-8"),
+                ).replace(
+                    b"/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.2",
+                    f"{base}/releases/tag/v1.1.2".encode("utf-8"),
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "application/atom+xml")
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path == "/releases/expanded_assets/v1.1.2":
+                html_body = (
+                    '<ul>'
+                    '<li class="Box-row"><a href="/RegulaR-CmD/Tierlist-maker/releases/download/v1.1.2/tierlist-maker-v1.1.2-macos.zip">mac</a><span>14.6 MB</span></li>'
+                    '<li class="Box-row"><a href="/RegulaR-CmD/Tierlist-maker/releases/download/v1.1.2/tierlist-maker-v1.1.2-windows.zip">win</a><span>18.4 MB</span></li>'
+                    '</ul>'
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(html_body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), WebHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        info = updater.fetch_latest_release(repo_url=base)
+        assert info["ok"] is True
+        assert info["hasRelease"] is True
+        assert info["tagName"] == "v1.1.2"
+        assert info["latestVersion"] == "1.1.2"
+        assert info["updateAvailable"] is True
+        assert "Fix update UI" in info["notes"]
+        assert "Second line" in info["notes"]
+        expected_asset_name = (
+            "tierlist-maker-v1.1.2-windows.zip"
+            if sys.platform == "win32"
+            else "tierlist-maker-v1.1.2-macos.zip"
+        )
+        assert info["asset"]["name"] == expected_asset_name
+        assert info["asset"]["url"].endswith(expected_asset_name)
+        assert info["asset"]["size"] > 0
+
+        missing = updater.fetch_latest_release(repo_url=f"{base}/missing-repo")
+        assert missing["ok"] is True
+        assert missing["hasRelease"] is False
+
+        # Verify open_release_url accepts canonical hyphenated repo URLs from Atom/GitHub
+        opened: list[str] = []
+        monkeypatch.setattr(api_mod.webbrowser, "open", lambda u: opened.append(u) or True)
+        paths = PortablePaths.create(tmp_path / "ApiTest")
+        bridge = api_mod.TierListApi(paths, PortableStorage(paths))
+        canon_url = "https://github.com/RegulaR-CmD/Tierlist-maker/releases/tag/v1.1.2"
+        bridge.open_release_url(canon_url)
+        bridge.open_release_url("https://evil.example.com/phish")
+        assert opened == [canon_url, updater.GITHUB_REPO_URL]
     finally:
         srv.shutdown()
 

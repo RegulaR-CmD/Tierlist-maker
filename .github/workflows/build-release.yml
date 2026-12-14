@@ -113,6 +113,12 @@ jobs:
         with:
           body: ${{ steps.notes.outputs.body }}
           generate_release_notes: true
+          make_latest: "true"
           files: |
             tierlist-maker-*-windows.zip
             tierlist-maker-*-macos.zip
+
+      - name: Ensure release is marked latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ github.ref_name }}" --latest
