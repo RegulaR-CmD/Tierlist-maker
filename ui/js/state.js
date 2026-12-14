@@ -80,7 +80,17 @@ window.TierApp = window.TierApp || {};
           itemIds: Array.isArray(t.itemIds) ? [...t.itemIds] : [],
         }))
       : [];
-    state.items = ws.items && typeof ws.items === "object" ? { ...ws.items } : {};
+    const normalizedItems = {};
+    if (ws.items && typeof ws.items === "object") {
+      for (const [k, entry] of Object.entries(ws.items)) {
+        if (!entry || !entry.id || !entry.dataUrl) continue;
+        const itemObj = { id: entry.id, dataUrl: entry.dataUrl };
+        const desc = String(entry.description || "").trim();
+        if (desc) itemObj.description = desc;
+        normalizedItems[k] = itemObj;
+      }
+    }
+    state.items = normalizedItems;
     state.unplacedItemIds = Array.isArray(ws.unplacedItemIds) ? [...ws.unplacedItemIds] : [];
   }
 
@@ -149,7 +159,10 @@ window.TierApp = window.TierApp || {};
   function addItemsToPool(newItems) {
     for (const item of newItems) {
       if (!item || !item.id || !item.dataUrl) continue;
-      state.items[item.id] = { id: item.id, dataUrl: item.dataUrl };
+      const itemObj = { id: item.id, dataUrl: item.dataUrl };
+      const desc = String(item.description || "").trim();
+      if (desc) itemObj.description = desc;
+      state.items[item.id] = itemObj;
       if (!state.unplacedItemIds.includes(item.id)) {
         state.unplacedItemIds.push(item.id);
       }
@@ -227,7 +240,11 @@ window.TierApp = window.TierApp || {};
     const src = state.items[itemId];
     if (!src) return null;
     const copyId = uid("item");
-    state.items[copyId] = { id: copyId, dataUrl: src.dataUrl };
+    const copyObj = { id: copyId, dataUrl: src.dataUrl };
+    if (src.description) {
+      copyObj.description = src.description;
+    }
+    state.items[copyId] = copyObj;
     const loc = findItemLocation(itemId);
     if (loc) {
       const list = getContainerList(loc.containerId);
@@ -237,6 +254,19 @@ window.TierApp = window.TierApp || {};
     }
     scheduleSessionSave();
     return copyId;
+  }
+
+  function updateItemDescription(itemId, description) {
+    const item = state.items[itemId];
+    if (!item) return false;
+    const clean = String(description ?? "").trim();
+    if (clean) {
+      item.description = clean;
+    } else {
+      delete item.description;
+    }
+    scheduleSessionSave();
+    return true;
   }
 
   function deleteItem(itemId) {
@@ -267,5 +297,6 @@ window.TierApp = window.TierApp || {};
   ns.deleteTier = deleteTier;
   ns.returnItemToPool = returnItemToPool;
   ns.duplicateItem = duplicateItem;
+  ns.updateItemDescription = updateItemDescription;
   ns.deleteItem = deleteItem;
 })(window.TierApp);

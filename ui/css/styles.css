@@ -1277,6 +1277,46 @@ textarea {
   overflow-y: auto;
 }
 
+/* Item Description Modal & Hover Tooltip */
+.item-desc-thumb-wrap {
+  width: 64px;
+  height: 64px;
+  border: 2px solid var(--tier-border);
+  border-radius: var(--radius-tier);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.item-desc-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--radius-tier);
+}
+
+.item-desc-tooltip {
+  position: fixed;
+  max-width: 280px;
+  padding: 8px 11px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-ui-sm);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+  z-index: 1500;
+  display: none;
+}
+
+.item-desc-tooltip.is-visible {
+  display: block;
+}
+
 .export-meta-row {
   display: flex;
   align-items: center;

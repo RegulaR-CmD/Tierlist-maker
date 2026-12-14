@@ -24,6 +24,7 @@ DEFAULT_TIERS = [
 DEFAULT_SETTINGS = {
     "theme": "dark",
     "itemsPerRow": 8,
+    "lastDirectory": "",
 }
 
 
@@ -82,10 +83,14 @@ def _items_to_dict(items_field: Any, normalize_images: bool = False) -> dict[str
             continue
         if normalize_images:
             data_url = normalize_item_data_url(data_url, ITEM_MASTER_SIZE)
-        result[item_id] = {
+        item_entry: dict[str, str] = {
             "id": item_id,
             "dataUrl": data_url,
         }
+        description = str(entry.get("description") or "").strip()
+        if description:
+            item_entry["description"] = description
+        result[item_id] = item_entry
     return result
 
 
@@ -237,20 +242,38 @@ class PortableStorage:
                         items_per_row = max(1, min(24, int(items_per_row)))
                     except (TypeError, ValueError):
                         items_per_row = 8
-                    return {"theme": theme, "itemsPerRow": items_per_row}
+                    last_dir = str(data.get("lastDirectory") or "")
+                    return {
+                        "theme": theme,
+                        "itemsPerRow": items_per_row,
+                        "lastDirectory": last_dir,
+                    }
             except Exception:
                 pass
         return dict(DEFAULT_SETTINGS)
 
     def save_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
-        theme = settings.get("theme", "dark")
+        existing = self.load_settings() if self.paths.settings_file.exists() else dict(DEFAULT_SETTINGS)
+        theme = settings.get("theme", existing.get("theme", "dark"))
         if theme not in ("dark", "light"):
             theme = "dark"
         try:
-            items_per_row = max(1, min(24, int(settings.get("itemsPerRow", 8))))
+            items_per_row = max(
+                1,
+                min(24, int(settings.get("itemsPerRow", existing.get("itemsPerRow", 8)))),
+            )
         except (TypeError, ValueError):
             items_per_row = 8
-        clean = {"theme": theme, "itemsPerRow": items_per_row}
+        last_dir = (
+            str(settings["lastDirectory"])
+            if "lastDirectory" in settings
+            else str(existing.get("lastDirectory") or "")
+        )
+        clean = {
+            "theme": theme,
+            "itemsPerRow": items_per_row,
+            "lastDirectory": last_dir,
+        }
         _atomic_write_json(self.paths.settings_file, clean)
         return clean
 

@@ -64,6 +64,21 @@ class TierListApi:
             raise RuntimeError("Окно приложения ещё не инициализировано")
         return self._window
 
+    def _get_initial_directory(self) -> str:
+        settings = self.storage.load_settings()
+        last_dir = str(settings.get("lastDirectory") or "").strip()
+        if last_dir and Path(last_dir).is_dir():
+            return last_dir
+        return str(self.paths.app_dir)
+
+    def _remember_directory(self, selected_path: str | Path) -> None:
+        try:
+            parent = Path(selected_path).resolve().parent
+            if parent.is_dir():
+                self.storage.save_settings({"lastDirectory": str(parent)})
+        except Exception:
+            pass
+
     def get_initial_data(self) -> dict[str, Any]:
         settings = self.storage.load_settings()
         session = self.storage.load_session()
@@ -98,13 +113,14 @@ class TierListApi:
         win = self._require_window()
         selected = win.create_file_dialog(
             webview.FileDialog.OPEN,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             allow_multiple=True,
             file_types=("Изображения (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)",),
         )
         paths = _normalize_dialog_paths(selected)
         if not paths:
             return {"cancelled": True, "items": [], "errors": []}
+        self._remember_directory(paths[0])
 
         items: list[dict[str, str]] = []
         errors: list[str] = []
@@ -129,13 +145,14 @@ class TierListApi:
         win = self._require_window()
         selected = win.create_file_dialog(
             webview.FileDialog.OPEN,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             allow_multiple=False,
             file_types=("Изображения (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)",),
         )
         paths = _normalize_dialog_paths(selected)
         if not paths:
             return {"cancelled": True}
+        self._remember_directory(paths[0])
         image_info = load_image_file_for_editor(paths[0])
         return {"cancelled": False, "image": image_info}
 
@@ -194,7 +211,7 @@ class TierListApi:
 
         selected = win.create_file_dialog(
             webview.FileDialog.SAVE,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             save_filename=safe_filename,
             file_types=("Конфигурация тирлиста (*.json)",),
         )
@@ -212,6 +229,7 @@ class TierListApi:
             include_placements=include_placements,
         )
         saved = self.storage.export_config_to_file(payload, target_path)
+        self._remember_directory(saved)
         return {"cancelled": False, "path": str(saved)}
 
     def export_cached_config_dialog(self, config_id: str) -> dict[str, Any]:
@@ -226,7 +244,7 @@ class TierListApi:
 
         selected = win.create_file_dialog(
             webview.FileDialog.SAVE,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             save_filename=safe_filename,
             file_types=("Конфигурация тирлиста (*.json)",),
         )
@@ -238,13 +256,14 @@ class TierListApi:
         if target_path.suffix.lower() != ".json":
             target_path = target_path.with_suffix(".json")
         target_path.write_text(raw_payload, encoding="utf-8")
+        self._remember_directory(target_path)
         return {"cancelled": False, "path": str(target_path)}
 
     def import_config_dialog(self) -> dict[str, Any]:
         win = self._require_window()
         selected = win.create_file_dialog(
             webview.FileDialog.OPEN,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             allow_multiple=False,
             file_types=("Конфигурация тирлиста (*.json)",),
         )
@@ -253,6 +272,7 @@ class TierListApi:
             return {"cancelled": True}
 
         imported = self.storage.import_config_from_file(paths[0])
+        self._remember_directory(paths[0])
         self.storage.save_session(imported["state"])
         return {
             "cancelled": False,
@@ -264,7 +284,7 @@ class TierListApi:
         win = self._require_window()
         selected = win.create_file_dialog(
             webview.FileDialog.SAVE,
-            directory=str(self.paths.app_dir),
+            directory=self._get_initial_directory(),
             save_filename="tierlist.png",
             file_types=("PNG изображение (*.png)",),
         )
@@ -278,6 +298,7 @@ class TierListApi:
 
         png_bytes = decode_data_url(png_data_url)
         target_path.write_bytes(png_bytes)
+        self._remember_directory(target_path)
         return {"cancelled": False, "path": str(target_path)}
 
     def check_for_updates(self) -> dict[str, Any]:

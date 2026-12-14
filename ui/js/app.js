@@ -16,6 +16,7 @@ window.TierApp = window.TierApp || {};
   };
   let confirmResolver = null;
   let pendingExportPngDataUrl = null;
+  let editingDescItemId = null;
   let appMeta = {
     appVersion: "1.0.0",
     isFrozen: false,
@@ -200,6 +201,60 @@ window.TierApp = window.TierApp || {};
     if (expInc) expInc.disabled = clamped >= 24;
   }
 
+  function showItemDescriptionTooltip(itemEl, itemId) {
+    const tooltip = el("itemDescTooltip");
+    if (!tooltip) return;
+    if (document.body.style.cursor === "grabbing") {
+      tooltip.classList.remove("is-visible");
+      return;
+    }
+    const item = ns.state.items[itemId];
+    const desc = item && item.description ? String(item.description).trim() : "";
+    if (!desc) {
+      tooltip.classList.remove("is-visible");
+      return;
+    }
+
+    tooltip.textContent = desc;
+    tooltip.classList.add("is-visible");
+
+    const itemRect = itemEl.getBoundingClientRect();
+    const tipRect = tooltip.getBoundingClientRect();
+    let left = itemRect.left + (itemRect.width - tipRect.width) / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - tipRect.width - 8));
+
+    let top = itemRect.bottom + 8;
+    if (top + tipRect.height > window.innerHeight - 8) {
+      top = itemRect.top - tipRect.height - 8;
+    }
+    top = Math.max(8, top);
+
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideItemDescriptionTooltip() {
+    const tooltip = el("itemDescTooltip");
+    if (tooltip) {
+      tooltip.classList.remove("is-visible");
+    }
+  }
+
+  function openItemDescriptionModal(itemId) {
+    const item = ns.state.items[itemId];
+    if (!item) return;
+    editingDescItemId = itemId;
+    el("itemDescThumb").src = item.dataUrl;
+    const input = el("itemDescInput");
+    input.value = item.description || "";
+    el("clearItemDescBtn").style.display = item.description ? "inline-flex" : "none";
+    el("itemDescModalBackdrop").classList.add("is-open");
+    setTimeout(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 30);
+  }
+
   function createItemElement(itemId) {
     const item = ns.state.items[itemId];
     if (!item) return null;
@@ -216,9 +271,16 @@ window.TierApp = window.TierApp || {};
 
     ns.attachItemPointerDrag(div, itemId);
 
+    div.addEventListener("pointerenter", () => {
+      showItemDescriptionTooltip(div, itemId);
+    });
+    div.addEventListener("pointerleave", hideItemDescriptionTooltip);
+    div.addEventListener("pointerdown", hideItemDescriptionTooltip);
+
     div.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      hideItemDescriptionTooltip();
       openItemContextMenu(itemId, e.clientX, e.clientY);
     });
 
@@ -333,7 +395,13 @@ window.TierApp = window.TierApp || {};
     closeAllContextMenus();
     activeItemCtxId = itemId;
     const loc = ns.findItemLocation(itemId);
+    const item = ns.state.items[itemId];
     const menu = el("itemContextMenu");
+    const descBtn = menu.querySelector('[data-action="edit-description"]');
+    if (descBtn) {
+      descBtn.textContent =
+        item && item.description ? "Изменить описание" : "Добавить описание";
+    }
     menu.querySelector('[data-action="return-to-pool"]').disabled =
       !loc || loc.containerId === "pool";
     positionMenu(menu, clientX, clientY);
@@ -743,7 +811,9 @@ window.TierApp = window.TierApp || {};
       const itemId = activeItemCtxId;
       closeAllContextMenus();
 
-      if (action === "return-to-pool") {
+      if (action === "edit-description") {
+        openItemDescriptionModal(itemId);
+      } else if (action === "return-to-pool") {
         if (ns.returnItemToPool(itemId)) renderWorkspace();
       } else if (action === "duplicate") {
         if (ns.duplicateItem(itemId)) renderWorkspace();
@@ -758,6 +828,33 @@ window.TierApp = window.TierApp || {};
         renderWorkspace();
       }
     });
+
+    // Item description modal actions
+    const saveItemDesc = () => {
+      if (!editingDescItemId) return;
+      ns.updateItemDescription(editingDescItemId, el("itemDescInput").value);
+      el("itemDescModalBackdrop").classList.remove("is-open");
+      editingDescItemId = null;
+      showToast("Описание сохранено", "success");
+    };
+    el("saveItemDescBtn").addEventListener("click", saveItemDesc);
+    el("clearItemDescBtn").addEventListener("click", () => {
+      if (!editingDescItemId) return;
+      ns.updateItemDescription(editingDescItemId, "");
+      el("itemDescModalBackdrop").classList.remove("is-open");
+      editingDescItemId = null;
+      showToast("Описание удалено");
+    });
+    el("itemDescInput").addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        saveItemDesc();
+      }
+    });
+    const workspaceEl = document.querySelector(".workspace");
+    if (workspaceEl) {
+      workspaceEl.addEventListener("scroll", hideItemDescriptionTooltip);
+    }
 
     // Tier modal controls
     buildTierColorSwatches();
@@ -1103,6 +1200,8 @@ window.TierApp = window.TierApp || {};
     });
     bootstrap();
   }
+
+  ns.hideItemDescriptionTooltip = hideItemDescriptionTooltip;
 
   window.addEventListener("pywebviewready", startApp);
   document.addEventListener("DOMContentLoaded", () => {

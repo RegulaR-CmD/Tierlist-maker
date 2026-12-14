@@ -82,6 +82,9 @@ window.TierApp = window.TierApp || {};
 
     session.active = true;
     document.body.style.cursor = "grabbing";
+    if (typeof ns.hideItemDescriptionTooltip === "function") {
+      ns.hideItemDescriptionTooltip();
+    }
 
     // Floating element following the cursor
     const floating = document.createElement("div");

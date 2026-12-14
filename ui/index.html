@@ -93,6 +93,7 @@
 
   <!-- Item Context Menu (Right-click on item) -->
   <div class="context-menu" id="itemContextMenu" role="menu">
+    <button type="button" class="context-menu-item" data-action="edit-description">Добавить описание</button>
     <button type="button" class="context-menu-item" data-action="return-to-pool">Вернуть в панель элементов</button>
     <button type="button" class="context-menu-item" data-action="duplicate">Дублировать элемент</button>
     <div class="context-menu-divider"></div>
@@ -425,6 +426,34 @@
     </div>
   </div>
 
+  <!-- Item Description Modal -->
+  <div class="modal-backdrop" id="itemDescModalBackdrop">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="itemDescModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="itemDescModalTitle">Описание элемента</h3>
+        <button type="button" class="modal-close" data-close-modal="itemDescModalBackdrop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-inline" style="align-items: flex-start; gap: 12px;">
+          <div class="item-desc-thumb-wrap">
+            <img id="itemDescThumb" class="item-desc-thumb" alt="" />
+          </div>
+          <div class="field" style="flex: 1;">
+            <label class="field-label" for="itemDescInput">Текст описания</label>
+            <textarea id="itemDescInput" class="textarea" rows="4" placeholder="Введите описание элемента (оставьте пустым, чтобы убрать)..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn btn-danger-soft" id="clearItemDescBtn">Удалить описание</button>
+        <div class="row-inline">
+          <button type="button" class="btn" data-close-modal="itemDescModalBackdrop">Отмена</button>
+          <button type="button" class="btn btn-primary" id="saveItemDescBtn">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Styled Confirmation Modal -->
   <div class="modal-backdrop is-confirm-backdrop" id="confirmModalBackdrop">
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
@@ -441,6 +470,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Floating Item Description Tooltip -->
+  <div class="item-desc-tooltip" id="itemDescTooltip" role="tooltip"></div>
 
   <!-- Toast Notifications -->
   <div class="toast-container" id="toastContainer"></div>

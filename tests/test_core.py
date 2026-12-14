@@ -289,4 +289,77 @@ def test_updater_fetch_and_stage_preserves_data(tmp_path: Path, monkeypatch) -> 
         server.shutdown()
 
 
+def test_last_selected_directory_persists_and_falls_back(tmp_path: Path) -> None:
+    from app.api import TierListApi
+
+    app_dir = tmp_path / "PortableApp"
+    paths = PortablePaths.create(app_dir)
+    storage = PortableStorage(paths)
+    api = TierListApi(paths, storage)
+
+    # Initially falls back to app_dir
+    assert Path(api._get_initial_directory()).resolve() == app_dir.resolve()
+
+    # Selecting a file remembers its parent directory
+    img_dir = tmp_path / "MyImages"
+    img_dir.mkdir()
+    sample_file = img_dir / "avatar.png"
+    sample_file.write_bytes(b"png")
+    api._remember_directory(sample_file)
+
+    assert Path(api._get_initial_directory()).resolve() == img_dir.resolve()
+
+    # Updating theme/itemsPerRow via save_settings does NOT wipe lastDirectory
+    storage.save_settings({"theme": "light", "itemsPerRow": 5})
+    loaded = storage.load_settings()
+    assert loaded["theme"] == "light"
+    assert loaded["itemsPerRow"] == 5
+    assert Path(loaded["lastDirectory"]).resolve() == img_dir.resolve()
+
+    # If the remembered directory is removed, falls back cleanly to app_dir
+    sample_file.unlink()
+    img_dir.rmdir()
+    assert Path(api._get_initial_directory()).resolve() == app_dir.resolve()
+
+
+def test_item_descriptions_persist_across_session_cache_and_export(tmp_path: Path) -> None:
+    paths = PortablePaths.create(tmp_path / "DescApp")
+    storage = PortableStorage(paths)
+
+    item1_url = process_quick_add_bytes(_make_png_bytes(80, 80, (255, 0, 0, 255)))
+    item2_url = process_quick_add_bytes(_make_png_bytes(80, 80, (0, 255, 0, 255)))
+
+    ws = {
+        "itemsPerRow": 8,
+        "tiers": [
+            {"id": "t1", "name": "S", "color": "#FF7F7F", "itemIds": ["i1"]},
+        ],
+        "items": {
+            "i1": {"id": "i1", "dataUrl": item1_url, "description": "Сильный персонаж\nТоп выбор"},
+            "i2": {"id": "i2", "dataUrl": item2_url},
+        },
+        "unplacedItemIds": ["i2"],
+    }
+
+    # Session save/load
+    storage.save_session(ws)
+    restored = storage.load_session()
+    assert restored["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+    assert "description" not in restored["items"]["i2"]
+
+    # Cache & export/import (with and without placements)
+    cfg = build_config_payload(ws, "DescCfg", include_placements=False, config_id="desc1")
+    storage.save_cached_config(cfg)
+    cached_loaded = storage.load_cached_config("desc1")
+    assert cached_loaded["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+
+    export_file = tmp_path / "desc_export.json"
+    storage.export_config_to_file(cfg, export_file)
+    imported = storage.import_config_from_file(export_file)
+    assert imported["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+    assert "description" not in imported["state"]["items"]["i2"]
+
+
+
+
 
