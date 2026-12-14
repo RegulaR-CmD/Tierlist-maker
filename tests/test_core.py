@@ -594,6 +594,147 @@ def test_updater_atom_feed_picks_highest_version_and_canonical_links(
         srv.shutdown()
 
 
+def test_macos_app_bundle_keeps_data_outside_app_and_patches_plist(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import http.server
+    import plistlib
+    import sys
+    import threading
+    import zipfile
+    import build_portable
+    import main as main_mod
+    from app import updater
+    from app.paths import get_app_dir, get_bundle_dir
+
+    pkg_dir = tmp_path / "MacPortable" / "Tierlist Maker"
+    app_bundle = pkg_dir / "Tierlist Maker.app"
+    macos_dir = app_bundle / "Contents" / "MacOS"
+    frameworks_dir = app_bundle / "Contents" / "Frameworks"
+    (frameworks_dir / "ui").mkdir(parents=True)
+    macos_dir.mkdir(parents=True)
+    mac_bin = macos_dir / "Tierlist Maker"
+    mac_bin.write_bytes(b"BIN")
+
+    plist_path = app_bundle / "Contents" / "Info.plist"
+    with plist_path.open("wb") as fh:
+        plistlib.dump({"CFBundleIdentifier": "Tierlist Maker", "CFBundleShortVersionString": "0.0.0"}, fh)
+
+    patched = build_portable.patch_macos_info_plist(plist_path, version="1.1.5")
+    assert " " not in str(patched["CFBundleIdentifier"])
+    assert patched["CFBundleIdentifier"] == build_portable.MACOS_BUNDLE_ID
+    assert patched["CFBundleShortVersionString"] == "1.1.5"
+    assert plistlib.loads(plist_path.read_bytes())["CFBundleVersion"] == "1.1.5"
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(frameworks_dir), raising=False)
+    monkeypatch.setattr(sys, "executable", str(mac_bin))
+
+    assert get_app_dir() == pkg_dir.resolve()
+    assert get_bundle_dir() == frameworks_dir.resolve()
+    paths = PortablePaths.create()
+    assert paths.data_dir == (pkg_dir / "data").resolve()
+    assert not (macos_dir / "data").exists()
+    assert paths.ui_dir == (frameworks_dir / "ui").resolve()
+
+    # Windowed stdio safeguard
+    monkeypatch.setattr(sys, "stdout", None)
+    main_mod._ensure_stdio()
+    assert sys.stdout is not None
+    try:
+        sys.stdout.write("probe")
+    finally:
+        sys.stdout.close()
+
+    # macOS updater script should target Tierlist Maker.app while preserving external data/
+    mac_zip = tmp_path / "release_mac.zip"
+    with zipfile.ZipFile(mac_zip, "w") as zf:
+        zf.writestr("Tierlist Maker/Tierlist Maker.app/Contents/MacOS/Tierlist Maker", b"NEW_MAC_BIN")
+        zf.writestr("Tierlist Maker/Tierlist Maker.app/Contents/Info.plist", b"plist")
+    mac_zip_bytes = mac_zip.read_bytes()
+
+    class ZipHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.end_headers()
+            self.wfile.write(mac_zip_bytes)
+
+        def log_message(self, format, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ZipHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        script_info = updater.stage_and_prepare_updater(
+            paths,
+            f"http://127.0.0.1:{srv.server_port}/mac.zip",
+            validate_url=False,
+        )
+        assert script_info["platform"] == "darwin"
+        script_text = Path(script_info["scriptPath"]).read_text(encoding="utf-8")
+        assert f'OLD_APP="{app_bundle.resolve()}"' in script_text
+        assert f'TARGET_DATA="{paths.data_dir}"' in script_text
+    finally:
+        srv.shutdown()
+
+
+def test_editor_data_persists_for_item_re_editing(tmp_path: Path) -> None:
+    paths = PortablePaths.create(tmp_path / "EditorPersist")
+    storage = PortableStorage(paths)
+
+    thumb_url = process_quick_add_bytes(_make_png_bytes(80, 80, (10, 20, 30, 255)))
+    src_url = process_quick_add_bytes(_make_png_bytes(160, 160, (200, 100, 50, 255)))
+    editor_data = {
+        "sourceImage": {"dataUrl": src_url, "width": 320, "height": 240},
+        "crop": {"x": 40, "y": 20, "size": 200},
+        "bgTransparent": True,
+        "bgColor": "#ef4444",
+        "text": "BOSS",
+        "fontFamily": "Impact, Arial Black, sans-serif",
+        "fontSize": 32,
+        "bold": True,
+        "italic": True,
+        "textColor": "#ffff00",
+        "strokeColor": "#111111",
+        "strokeWidth": 4,
+        "textOpacity": 85,
+        "textX": 80,
+        "textY": 120,
+    }
+
+    ws = {
+        "itemsPerRow": 8,
+        "tiers": [{"id": "t1", "name": "S", "color": "#FF7F7F", "itemIds": ["i1"]}],
+        "items": {
+            "i1": {
+                "id": "i1",
+                "dataUrl": thumb_url,
+                "description": "Note",
+                "editorData": editor_data,
+            },
+        },
+        "unplacedItemIds": [],
+    }
+
+    storage.save_session(ws)
+    restored = storage.load_session()
+    assert restored["items"]["i1"]["editorData"] == editor_data
+
+    cfg_without = build_config_payload(ws, "TemplateEdit", include_placements=False, config_id="ed1")
+    storage.save_cached_config(cfg_without)
+    cached_without = storage.load_cached_config("ed1")
+    assert cached_without["state"]["items"]["i1"]["editorData"] == editor_data
+    assert "description" not in cached_without["state"]["items"]["i1"]
+
+    export_file = tmp_path / "ed_cfg.json"
+    storage.export_config_to_file(cfg_without, export_file)
+    imported = storage.import_config_from_file(export_file)
+    assert imported["state"]["items"]["i1"]["editorData"] == editor_data
+
+
 
 
 

@@ -6,7 +6,7 @@
 ## Установка без Python (готовые релизы для пользователей)
 Скачайте готовый архив для вашей ОС со страницы [Releases](https://github.com/RegulaR-CmD/Tierlist_maker/releases):
 - **Windows**: `tierlist-maker-v<версия>-windows.zip` — распакуйте и запустите `Tierlist Maker.exe`.
-- **macOS**: `tierlist-maker-v<версия>-macos.zip` — распакуйте и запустите `Tierlist Maker.app` (при первом запуске без подписи Apple: ПКМ → «Открыть»).
+- **macOS**: `tierlist-maker-v<версия>-macos.zip` — распакуйте, откройте папку `Tierlist Maker` и запустите `Tierlist Maker.app` (данные `data/` хранятся рядом с `.app`; при первом запуске без подписи Apple: ПКМ → «Открыть» или `xattr -cr "Tierlist Maker.app"`).
 
 ## Возможности
 - **Темы и дизайн-токены**: плавный интерфейс с лёгкими закруглениями в тёмной и светлой темах (`ui/css/tokens.css`), сам тирлист и элементы остаются строго без скругления.

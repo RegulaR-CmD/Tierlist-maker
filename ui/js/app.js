@@ -703,6 +703,8 @@ window.TierApp = window.TierApp || {};
         for (const backdrop of document.querySelectorAll(".modal-backdrop.is-open")) {
           if (backdrop.id === "webBrowserModalBackdrop") {
             cancelWebBrowserModal();
+          } else if (backdrop.id === "itemEditorBackdrop") {
+            ns.closeItemEditor(false);
           } else {
             backdrop.classList.remove("is-open");
           }
@@ -726,6 +728,8 @@ window.TierApp = window.TierApp || {};
         const id = btn.getAttribute("data-close-modal");
         if (id === "webBrowserModalBackdrop") {
           cancelWebBrowserModal();
+        } else if (id === "itemEditorBackdrop") {
+          ns.closeItemEditor(false);
         } else {
           el(id).classList.remove("is-open");
         }
@@ -736,6 +740,8 @@ window.TierApp = window.TierApp || {};
         if (e.target === backdrop) {
           if (backdrop.id === "webBrowserModalBackdrop") {
             cancelWebBrowserModal();
+          } else if (backdrop.id === "itemEditorBackdrop") {
+            ns.closeItemEditor(false);
           } else {
             backdrop.classList.remove("is-open");
           }
@@ -833,7 +839,12 @@ window.TierApp = window.TierApp || {};
       const itemId = activeItemCtxId;
       closeAllContextMenus();
 
-      if (action === "edit-description") {
+      if (action === "edit-item") {
+        const item = ns.state.items[itemId];
+        if (item) {
+          ns.openItemEditor(null, { item });
+        }
+      } else if (action === "edit-description") {
         openItemDescriptionModal(itemId);
       } else if (action === "return-to-pool") {
         if (ns.returnItemToPool(itemId)) renderWorkspace();
@@ -1501,6 +1512,7 @@ window.TierApp = window.TierApp || {};
     });
     ns.initEditor({
       onItemCreated: renderItemsPool,
+      onItemUpdated: renderWorkspace,
       onToast: showToast,
     });
     bootstrap();

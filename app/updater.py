@@ -613,20 +613,25 @@ def stage_and_prepare_updater(
 
     if sys.platform == "darwin":
         new_app = _find_staged_macos_app(staged_dir)
-        # paths.app_dir is .../Tierlist Maker.app/Contents/MacOS
-        current_exe_dir = paths.app_dir
-        old_app = current_exe_dir.parent.parent
+        exe_path = Path(sys.executable).resolve()
+        old_app = exe_path.parent.parent.parent
         if old_app.suffix != ".app":
-            raise RuntimeError("Не удалось определить путь к текущему .app бандлу")
+            candidate = paths.app_dir / "Tierlist Maker.app"
+            if candidate.exists():
+                old_app = candidate
+            else:
+                raise RuntimeError("Не удалось определить путь к текущему .app бандлу")
 
+        legacy_data = old_app / "Contents" / "MacOS" / "data"
+        target_data = paths.data_dir
         script_path = updates_dir / "apply_update.sh"
         script_content = (
             "#!/usr/bin/env bash\n"
             "set -e\n"
             f'OLD_APP="{old_app}"\n'
             f'NEW_APP="{new_app}"\n'
-            f'OLD_DATA="{current_exe_dir / "data"}"\n'
-            f'NEW_DATA="{new_app / "Contents" / "MacOS" / "data"}"\n'
+            f'LEGACY_DATA="{legacy_data}"\n'
+            f'TARGET_DATA="{target_data}"\n'
             f'UPDATES_DIR="{updates_dir}"\n'
             f"PID={pid}\n"
             "TRIES=0\n"
@@ -635,10 +640,10 @@ def stage_and_prepare_updater(
             '    if [ "$TRIES" -ge 30 ]; then break; fi\n'
             "    sleep 0.5\n"
             "done\n"
-            'if [ -d "$OLD_DATA" ]; then\n'
-            '    mkdir -p "$(dirname "$NEW_DATA")"\n'
-            '    cp -R "$OLD_DATA" "$NEW_DATA"\n'
-            '    rm -rf "$NEW_DATA/runtime/updates"\n'
+            'if [ -d "$LEGACY_DATA" ] && [ "$LEGACY_DATA" != "$TARGET_DATA" ]; then\n'
+            '    mkdir -p "$TARGET_DATA"\n'
+            '    cp -Rn "$LEGACY_DATA/." "$TARGET_DATA/" 2>/dev/null || true\n'
+            '    rm -rf "$TARGET_DATA/runtime/updates"\n'
             "fi\n"
             'rm -rf "$OLD_APP"\n'
             'mv "$NEW_APP" "$OLD_APP"\n'

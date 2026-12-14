@@ -65,8 +65,57 @@ def default_workspace_state(items_per_row: int = 8) -> dict[str, Any]:
     }
 
 
-def _items_to_dict(items_field: Any, normalize_images: bool = False) -> dict[str, dict[str, str]]:
-    result: dict[str, dict[str, str]] = {}
+def _clamp_int(val: Any, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _normalize_editor_data(raw: Any) -> dict[str, Any] | None:
+    """Validate and normalize persisted item editor metadata for re-editing."""
+    if not isinstance(raw, dict):
+        return None
+
+    source_out: dict[str, Any] | None = None
+    raw_src = raw.get("sourceImage")
+    if isinstance(raw_src, dict):
+        src_url = str(raw_src.get("dataUrl") or "").strip()
+        if src_url:
+            source_out = {
+                "dataUrl": src_url,
+                "width": _clamp_int(raw_src.get("width"), ITEM_MASTER_SIZE, 1, 10000),
+                "height": _clamp_int(raw_src.get("height"), ITEM_MASTER_SIZE, 1, 10000),
+            }
+
+    raw_crop = raw.get("crop") if isinstance(raw.get("crop"), dict) else {}
+    crop_out = {
+        "x": _clamp_int(raw_crop.get("x"), 0, 0, 10000),
+        "y": _clamp_int(raw_crop.get("y"), 0, 0, 10000),
+        "size": _clamp_int(raw_crop.get("size"), ITEM_MASTER_SIZE, 16, 10000),
+    }
+
+    return {
+        "sourceImage": source_out,
+        "crop": crop_out,
+        "bgTransparent": bool(raw.get("bgTransparent", False)),
+        "bgColor": str(raw.get("bgColor") or "#1e222e"),
+        "text": str(raw.get("text") if raw.get("text") is not None else ""),
+        "fontFamily": str(raw.get("fontFamily") or "Inter, Segoe UI, Arial, sans-serif"),
+        "fontSize": _clamp_int(raw.get("fontSize"), 24, 8, 96),
+        "bold": bool(raw.get("bold", True)),
+        "italic": bool(raw.get("italic", False)),
+        "textColor": str(raw.get("textColor") or "#ffffff"),
+        "strokeColor": str(raw.get("strokeColor") or "#000000"),
+        "strokeWidth": _clamp_int(raw.get("strokeWidth"), 3, 0, 30),
+        "textOpacity": _clamp_int(raw.get("textOpacity"), 100, 0, 100),
+        "textX": _clamp_int(raw.get("textX"), ITEM_MASTER_SIZE // 2, 0, ITEM_MASTER_SIZE),
+        "textY": _clamp_int(raw.get("textY"), ITEM_MASTER_SIZE // 2, 0, ITEM_MASTER_SIZE),
+    }
+
+
+def _items_to_dict(items_field: Any, normalize_images: bool = False) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
     if isinstance(items_field, dict):
         iterable = items_field.values()
     elif isinstance(items_field, list):
@@ -83,13 +132,16 @@ def _items_to_dict(items_field: Any, normalize_images: bool = False) -> dict[str
             continue
         if normalize_images:
             data_url = normalize_item_data_url(data_url, ITEM_MASTER_SIZE)
-        item_entry: dict[str, str] = {
+        item_entry: dict[str, Any] = {
             "id": item_id,
             "dataUrl": data_url,
         }
         description = str(entry.get("description") or "").strip()
         if description:
             item_entry["description"] = description
+        editor_data = _normalize_editor_data(entry.get("editorData"))
+        if editor_data is not None:
+            item_entry["editorData"] = editor_data
         result[item_id] = item_entry
     return result
 
@@ -192,7 +244,7 @@ def build_config_payload(
     else:
         unplaced_out = ordered_all_ids
 
-    items_list: list[dict[str, str]] = []
+    items_list: list[dict[str, Any]] = []
     for sid in ordered_all_ids:
         item = normalized["items"].get(sid)
         if not item:
@@ -200,7 +252,10 @@ def build_config_payload(
         if include_placements_bool:
             items_list.append(dict(item))
         else:
-            items_list.append({"id": item["id"], "dataUrl": item["dataUrl"]})
+            bare_item: dict[str, Any] = {"id": item["id"], "dataUrl": item["dataUrl"]}
+            if "editorData" in item:
+                bare_item["editorData"] = item["editorData"]
+            items_list.append(bare_item)
 
     return {
         "schemaVersion": 1,

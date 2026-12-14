@@ -11,7 +11,14 @@ from pathlib import Path
 def get_app_dir() -> Path:
     """Return the root folder containing the portable application."""
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        exe_dir = Path(sys.executable).resolve().parent
+        if sys.platform == "darwin":
+            # In Foo.app/Contents/MacOS/Foo, store data/ beside Foo.app so
+            # sealed _CodeSignature contents inside the .app bundle remain untouched.
+            app_bundle = exe_dir.parent.parent
+            if app_bundle.suffix == ".app":
+                return app_bundle.parent
+        return exe_dir
     return Path(__file__).resolve().parent.parent
 
 

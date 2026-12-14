@@ -56,7 +56,52 @@ window.TierApp = window.TierApp || {};
     return luminance > 0.54 ? "#111318" : "#FFFFFF";
   }
 
+  function cloneEditorData(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const crop = raw.crop && typeof raw.crop === "object"
+      ? { x: Number(raw.crop.x) || 0, y: Number(raw.crop.y) || 0, size: Number(raw.crop.size) || 160 }
+      : { x: 0, y: 0, size: 160 };
+    const src = raw.sourceImage && typeof raw.sourceImage === "object" && raw.sourceImage.dataUrl
+      ? {
+          dataUrl: String(raw.sourceImage.dataUrl),
+          width: Number(raw.sourceImage.width) || 160,
+          height: Number(raw.sourceImage.height) || 160,
+        }
+      : null;
+    return {
+      sourceImage: src,
+      crop,
+      bgTransparent: Boolean(raw.bgTransparent),
+      bgColor: String(raw.bgColor || "#1e222e"),
+      text: String(raw.text ?? ""),
+      fontFamily: String(raw.fontFamily || "Inter, Segoe UI, Arial, sans-serif"),
+      fontSize: Number(raw.fontSize) || 24,
+      bold: raw.bold !== undefined ? Boolean(raw.bold) : true,
+      italic: Boolean(raw.italic),
+      textColor: String(raw.textColor || "#ffffff"),
+      strokeColor: String(raw.strokeColor || "#000000"),
+      strokeWidth: Number.isFinite(Number(raw.strokeWidth)) ? Number(raw.strokeWidth) : 3,
+      textOpacity: Number.isFinite(Number(raw.textOpacity)) ? Number(raw.textOpacity) : 100,
+      textX: Number.isFinite(Number(raw.textX)) ? Number(raw.textX) : 80,
+      textY: Number.isFinite(Number(raw.textY)) ? Number(raw.textY) : 80,
+    };
+  }
+
+  function normalizeItemObject(entry) {
+    const itemObj = { id: entry.id, dataUrl: entry.dataUrl };
+    const desc = String(entry.description || "").trim();
+    if (desc) itemObj.description = desc;
+    const ed = cloneEditorData(entry.editorData);
+    if (ed) itemObj.editorData = ed;
+    return itemObj;
+  }
+
   function exportWorkspaceSnapshot() {
+    const itemsCopy = {};
+    for (const [k, entry] of Object.entries(state.items)) {
+      if (!entry || !entry.id || !entry.dataUrl) continue;
+      itemsCopy[k] = normalizeItemObject(entry);
+    }
     return {
       itemsPerRow: state.itemsPerRow,
       tiers: state.tiers.map((t) => ({
@@ -65,7 +110,7 @@ window.TierApp = window.TierApp || {};
         color: t.color,
         itemIds: [...t.itemIds],
       })),
-      items: { ...state.items },
+      items: itemsCopy,
       unplacedItemIds: [...state.unplacedItemIds],
     };
   }
@@ -84,10 +129,7 @@ window.TierApp = window.TierApp || {};
     if (ws.items && typeof ws.items === "object") {
       for (const [k, entry] of Object.entries(ws.items)) {
         if (!entry || !entry.id || !entry.dataUrl) continue;
-        const itemObj = { id: entry.id, dataUrl: entry.dataUrl };
-        const desc = String(entry.description || "").trim();
-        if (desc) itemObj.description = desc;
-        normalizedItems[k] = itemObj;
+        normalizedItems[k] = normalizeItemObject(entry);
       }
     }
     state.items = normalizedItems;
@@ -159,15 +201,25 @@ window.TierApp = window.TierApp || {};
   function addItemsToPool(newItems) {
     for (const item of newItems) {
       if (!item || !item.id || !item.dataUrl) continue;
-      const itemObj = { id: item.id, dataUrl: item.dataUrl };
-      const desc = String(item.description || "").trim();
-      if (desc) itemObj.description = desc;
-      state.items[item.id] = itemObj;
+      state.items[item.id] = normalizeItemObject(item);
       if (!state.unplacedItemIds.includes(item.id)) {
         state.unplacedItemIds.push(item.id);
       }
     }
     scheduleSessionSave();
+  }
+
+  function updateItem(itemId, updates) {
+    const item = state.items[itemId];
+    if (!item || !updates || !updates.dataUrl) return false;
+    item.dataUrl = updates.dataUrl;
+    if (updates.editorData) {
+      item.editorData = cloneEditorData(updates.editorData);
+    } else {
+      delete item.editorData;
+    }
+    scheduleSessionSave();
+    return true;
   }
 
   function addTier(name, color, insertIndex = null) {
@@ -270,6 +322,7 @@ window.TierApp = window.TierApp || {};
   ns.findItemLocation = findItemLocation;
   ns.moveItem = moveItem;
   ns.addItemsToPool = addItemsToPool;
+  ns.updateItem = updateItem;
   ns.addTier = addTier;
   ns.updateTier = updateTier;
   ns.moveTier = moveTier;

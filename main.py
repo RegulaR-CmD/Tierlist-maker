@@ -3,9 +3,60 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import subprocess
 import sys
+import traceback
+from pathlib import Path
 
 from app.paths import PortablePaths, enforce_portable_environment
+
+
+def _ensure_stdio() -> None:
+    """Redirect None stdio streams created by PyInstaller --windowed on macOS/Windows."""
+    for stream_name in ("stdout", "stderr"):
+        if getattr(sys, stream_name, None) is None:
+            setattr(sys, stream_name, open(os.devnull, "w", encoding="utf-8"))
+
+
+def _show_fatal_startup_error(title: str, message: str) -> None:
+    """Display a native OS error dialog if startup fails in windowed GUI mode."""
+    if sys.platform == "darwin":
+        safe_title = title.replace("\\", "\\\\").replace('"', '\\"')
+        safe_msg = message.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        try:
+            subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    f'display alert "{safe_title}" message "{safe_msg}" as critical buttons {{"OK"}} default button "OK"',
+                ],
+                check=False,
+            )
+            return
+        except Exception:
+            pass
+    elif sys.platform == "win32":
+        try:
+            ctypes.windll.user32.MessageBoxW(0, message, title, 0x10)
+            return
+        except Exception:
+            pass
+    if sys.stderr:
+        sys.stderr.write(f"{title}: {message}\n")
+
+
+def _check_macos_writable_location() -> None:
+    """Detect macOS App Translocation read-only launches and guide the user cleanly."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return
+    exe_path = str(Path(sys.executable).resolve())
+    if "/AppTranslocation/" in exe_path:
+        raise PermissionError(
+            "macOS запустила приложение в защищённой папке только для чтения (App Translocation).\n\n"
+            "Переместите папку с «Tierlist Maker.app» (например, в «Документы» или «Рабочий стол») "
+            "или снимите карантин в Терминале:\nxattr -cr \"путь/к/Tierlist Maker.app\""
+        )
 
 
 def _set_windows_app_id() -> None:
@@ -19,6 +70,8 @@ def _set_windows_app_id() -> None:
 
 
 def main() -> None:
+    _ensure_stdio()
+    _check_macos_writable_location()
     paths = PortablePaths.create()
     enforce_portable_environment(paths)
     _set_windows_app_id()
@@ -74,4 +127,15 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        try:
+            _paths = PortablePaths.create()
+            (_paths.runtime_dir / "crash.log").write_text(
+                traceback.format_exc(), encoding="utf-8"
+            )
+        except Exception:
+            pass
+        _show_fatal_startup_error("Ошибка запуска Tierlist Maker", str(exc))
+        raise

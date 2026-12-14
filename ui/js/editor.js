@@ -23,6 +23,7 @@ window.TierApp = window.TierApp || {};
 
   const editorState = {
     image: null, // HTMLImageElement
+    sourceDataUrl: "",
     imgWidth: 0,
     imgHeight: 0,
     crop: { x: 0, y: 0, size: 160 },
@@ -52,8 +53,11 @@ window.TierApp = window.TierApp || {};
   let stageInteraction = null;
   let textDragActive = false;
   let textDragOffset = { x: 0, y: 0 };
+  let editingItemId = null;
+  let imageLoadToken = 0;
   let currentOnCancel = null;
   let onItemCreated = () => {};
+  let onItemUpdated = () => {};
   let onToast = () => {};
 
   function el(id) {
@@ -117,15 +121,31 @@ window.TierApp = window.TierApp || {};
     }
   }
 
-  function loadEditorImageFromPayload(imgPayload) {
+  function loadEditorImageFromPayload(imgPayload, options = {}) {
+    const token = ++imageLoadToken;
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => {
+        if (token !== imageLoadToken) {
+          resolve();
+          return;
+        }
         editorState.image = image;
+        editorState.sourceDataUrl = imgPayload.dataUrl || "";
         editorState.imgWidth = imgPayload.width || image.naturalWidth;
         editorState.imgHeight = imgPayload.height || image.naturalHeight;
         el("cropEmptyHint").style.display = "none";
-        resetCropMaxCenter();
+        if (options && options.initialCrop) {
+          editorState.crop = clampCrop(
+            options.initialCrop.x,
+            options.initialCrop.y,
+            options.initialCrop.size
+          );
+          syncCropInputs();
+          renderAll();
+        } else {
+          resetCropMaxCenter();
+        }
         resolve();
       };
       image.onerror = () => reject(new Error("Не удалось загрузить изображение"));
@@ -134,7 +154,9 @@ window.TierApp = window.TierApp || {};
   }
 
   function clearEditorImage() {
+    imageLoadToken += 1;
     editorState.image = null;
+    editorState.sourceDataUrl = "";
     editorState.imgWidth = 0;
     editorState.imgHeight = 0;
     editorState.crop = { x: 0, y: 0, size: 160 };
@@ -509,16 +531,14 @@ window.TierApp = window.TierApp || {};
     }
   }
 
-  function openItemEditor(initialImagePayload = null, editorOptions = {}) {
-    currentOnCancel =
-      editorOptions && typeof editorOptions.onCancel === "function"
-        ? editorOptions.onCancel
-        : null;
+  function resetEditorDefaults(bgTransparent = false) {
+    imageLoadToken += 1;
     editorState.image = null;
+    editorState.sourceDataUrl = "";
     editorState.imgWidth = 0;
     editorState.imgHeight = 0;
     editorState.crop = { x: 0, y: 0, size: 160 };
-    editorState.bgTransparent = false;
+    editorState.bgTransparent = Boolean(bgTransparent);
     editorState.bgColor = "#1e222e";
     editorState.text = "";
     editorState.fontFamily = "Inter, Segoe UI, Arial, sans-serif";
@@ -531,16 +551,43 @@ window.TierApp = window.TierApp || {};
     editorState.textOpacity = 100;
     editorState.textX = 80;
     editorState.textY = 80;
+  }
 
-    el("cropEmptyHint").style.display = "flex";
-    el("editorBgTransparent").checked = false;
+  function applySavedEditorData(ed) {
+    resetEditorDefaults(Boolean(ed.bgTransparent));
+    editorState.bgColor = ed.bgColor || "#1e222e";
+    editorState.text = String(ed.text ?? "");
+    editorState.fontFamily = ed.fontFamily || "Inter, Segoe UI, Arial, sans-serif";
+    editorState.fontSize = Math.max(8, Math.min(96, Number(ed.fontSize) || 24));
+    editorState.bold = ed.bold !== undefined ? Boolean(ed.bold) : true;
+    editorState.italic = Boolean(ed.italic);
+    editorState.textColor = ed.textColor || "#ffffff";
+    editorState.strokeColor = ed.strokeColor || "#000000";
+    editorState.strokeWidth = Number.isFinite(Number(ed.strokeWidth)) ? Number(ed.strokeWidth) : 3;
+    editorState.textOpacity = Number.isFinite(Number(ed.textOpacity))
+      ? Number(ed.textOpacity)
+      : 100;
+    editorState.textX = Number.isFinite(Number(ed.textX)) ? Number(ed.textX) : 80;
+    editorState.textY = Number.isFinite(Number(ed.textY)) ? Number(ed.textY) : 80;
+    if (ed.crop && typeof ed.crop === "object") {
+      editorState.crop = {
+        x: Number(ed.crop.x) || 0,
+        y: Number(ed.crop.y) || 0,
+        size: Number(ed.crop.size) || 160,
+      };
+    }
+  }
+
+  function syncUiControlsFromEditorState() {
+    el("cropEmptyHint").style.display = editorState.image ? "none" : "flex";
+    el("editorBgTransparent").checked = editorState.bgTransparent;
     el("editorBgColor").value = editorState.bgColor;
-    el("editorBgColorWrap").style.opacity = "1";
-    el("editorTextInput").value = "";
+    el("editorBgColorWrap").style.opacity = editorState.bgTransparent ? "0.45" : "1";
+    el("editorTextInput").value = editorState.text;
     el("editorFontFamily").value = editorState.fontFamily;
     el("editorFontSize").value = String(editorState.fontSize);
-    el("editorBoldBtn").classList.add("is-active");
-    el("editorItalicBtn").classList.remove("is-active");
+    el("editorBoldBtn").classList.toggle("is-active", editorState.bold);
+    el("editorItalicBtn").classList.toggle("is-active", editorState.italic);
     el("editorTextColor").value = editorState.textColor;
     el("editorTextColorHex").value = editorState.textColor;
     el("editorStrokeColor").value = editorState.strokeColor;
@@ -549,11 +596,86 @@ window.TierApp = window.TierApp || {};
     el("editorStrokeWidthVal").textContent = String(editorState.strokeWidth);
     el("editorTextOpacity").value = String(editorState.textOpacity);
     el("editorTextOpacityVal").textContent = String(editorState.textOpacity);
-
     syncCropInputs();
+  }
+
+  function snapshotEditorData() {
+    return {
+      sourceImage:
+        editorState.image && editorState.sourceDataUrl
+          ? {
+              dataUrl: editorState.sourceDataUrl,
+              width: editorState.imgWidth,
+              height: editorState.imgHeight,
+            }
+          : null,
+      crop: { ...editorState.crop },
+      bgTransparent: editorState.bgTransparent,
+      bgColor: editorState.bgColor,
+      text: editorState.text,
+      fontFamily: editorState.fontFamily,
+      fontSize: editorState.fontSize,
+      bold: editorState.bold,
+      italic: editorState.italic,
+      textColor: editorState.textColor,
+      strokeColor: editorState.strokeColor,
+      strokeWidth: editorState.strokeWidth,
+      textOpacity: editorState.textOpacity,
+      textX: editorState.textX,
+      textY: editorState.textY,
+    };
+  }
+
+  function closeItemEditor(triggerCancel = false) {
+    imageLoadToken += 1;
+    el("itemEditorBackdrop").classList.remove("is-open");
+    editingItemId = null;
+    const onCancel = currentOnCancel;
+    currentOnCancel = null;
+    if (triggerCancel && onCancel) {
+      onCancel();
+    }
+  }
+
+  function openItemEditor(initialImagePayload = null, editorOptions = {}) {
+    currentOnCancel =
+      editorOptions && typeof editorOptions.onCancel === "function"
+        ? editorOptions.onCancel
+        : null;
+    const itemToEdit =
+      editorOptions && editorOptions.item && editorOptions.item.id
+        ? editorOptions.item
+        : null;
+
+    let imageToLoad = initialImagePayload;
+    let loadOptions = {};
+
+    if (itemToEdit) {
+      editingItemId = itemToEdit.id;
+      el("itemEditorTitle").textContent = "Редактирование элемента";
+      el("editorAddItemBtn").textContent = "Сохранить изменения";
+      if (itemToEdit.editorData) {
+        applySavedEditorData(itemToEdit.editorData);
+        if (itemToEdit.editorData.sourceImage && itemToEdit.editorData.sourceImage.dataUrl) {
+          imageToLoad = itemToEdit.editorData.sourceImage;
+          loadOptions = { initialCrop: itemToEdit.editorData.crop };
+        }
+      } else {
+        // Legacy or quick-added items have no separate source/settings: open their image with transparent bg default.
+        resetEditorDefaults(true);
+        imageToLoad = { dataUrl: itemToEdit.dataUrl };
+      }
+    } else {
+      editingItemId = null;
+      el("itemEditorTitle").textContent = "Обычное добавление элемента";
+      el("editorAddItemBtn").textContent = "Добавить в панель";
+      resetEditorDefaults(false);
+    }
+
+    syncUiControlsFromEditorState();
     el("itemEditorBackdrop").classList.add("is-open");
-    if (initialImagePayload) {
-      loadEditorImageFromPayload(initialImagePayload)
+    if (imageToLoad) {
+      loadEditorImageFromPayload(imageToLoad, loadOptions)
         .then(() => requestAnimationFrame(() => renderAll()))
         .catch((err) => {
           onToast(`Ошибка загрузки изображения: ${err}`, "error");
@@ -566,6 +688,7 @@ window.TierApp = window.TierApp || {};
 
   function initEditor(options) {
     onItemCreated = options.onItemCreated || onItemCreated;
+    onItemUpdated = options.onItemUpdated || onItemUpdated;
     onToast = options.onToast || onToast;
 
     buildBgSwatches();
@@ -698,12 +821,7 @@ window.TierApp = window.TierApp || {};
     }
 
     el("editorCancelBtn").addEventListener("click", () => {
-      el("itemEditorBackdrop").classList.remove("is-open");
-      const onCancel = currentOnCancel;
-      currentOnCancel = null;
-      if (onCancel) {
-        onCancel();
-      }
+      closeItemEditor(true);
     });
 
     el("editorAddItemBtn").addEventListener("click", () => {
@@ -714,15 +832,24 @@ window.TierApp = window.TierApp || {};
       const offscreen = document.createElement("canvas");
       renderResultCanvas(offscreen);
       const dataUrl = offscreen.toDataURL("image/png");
-      const item = {
-        id: ns.uid("item"),
-        dataUrl,
-      };
-      ns.addItemsToPool([item]);
-      currentOnCancel = null;
-      el("itemEditorBackdrop").classList.remove("is-open");
-      onItemCreated();
-      onToast("Элемент добавлен на панель", "success");
+      const editorData = snapshotEditorData();
+
+      if (editingItemId) {
+        ns.updateItem(editingItemId, { dataUrl, editorData });
+        closeItemEditor(false);
+        onItemUpdated();
+        onToast("Элемент обновлён", "success");
+      } else {
+        const item = {
+          id: ns.uid("item"),
+          dataUrl,
+          editorData,
+        };
+        ns.addItemsToPool([item]);
+        closeItemEditor(false);
+        onItemCreated();
+        onToast("Элемент добавлен на панель", "success");
+      }
     });
 
     window.addEventListener("resize", () => {
@@ -734,4 +861,5 @@ window.TierApp = window.TierApp || {};
 
   ns.initEditor = initEditor;
   ns.openItemEditor = openItemEditor;
+  ns.closeItemEditor = closeItemEditor;
 })(window.TierApp);
