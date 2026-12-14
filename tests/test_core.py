@@ -370,17 +370,36 @@ def test_item_descriptions_persist_across_session_cache_and_export(tmp_path: Pat
     assert restored["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
     assert "description" not in restored["items"]["i2"]
 
-    # Cache & export/import (with and without placements)
-    cfg = build_config_payload(ws, "DescCfg", include_placements=False, config_id="desc1")
-    storage.save_cached_config(cfg)
-    cached_loaded = storage.load_cached_config("desc1")
-    assert cached_loaded["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+    # Cache & export/import WITH placements: descriptions must persist
+    cfg_with = build_config_payload(ws, "DescWith", include_placements=True, config_id="desc_with")
+    storage.save_cached_config(cfg_with)
+    cached_with = storage.load_cached_config("desc_with")
+    assert cached_with["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
 
-    export_file = tmp_path / "desc_export.json"
-    storage.export_config_to_file(cfg, export_file)
-    imported = storage.import_config_from_file(export_file)
-    assert imported["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
-    assert "description" not in imported["state"]["items"]["i2"]
+    export_with = tmp_path / "desc_export_with.json"
+    storage.export_config_to_file(cfg_with, export_with)
+    imported_with = storage.import_config_from_file(export_with)
+    assert imported_with["state"]["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+    assert "description" not in imported_with["state"]["items"]["i2"]
+
+    # Cache & export/import WITHOUT placements: descriptions must NOT be saved
+    cfg_without = build_config_payload(
+        ws, "DescWithout", include_placements=False, config_id="desc_without"
+    )
+    assert all("description" not in entry for entry in cfg_without["items"])
+    storage.save_cached_config(cfg_without)
+    cached_without = storage.load_cached_config("desc_without")
+    assert "description" not in cached_without["state"]["items"]["i1"]
+
+    export_without = tmp_path / "desc_export_without.json"
+    storage.export_config_to_file(cfg_without, export_without)
+    imported_without = storage.import_config_from_file(export_without)
+    assert "description" not in imported_without["state"]["items"]["i1"]
+    assert "description" not in imported_without["state"]["items"]["i2"]
+
+    # Original workspace / session state must still keep the description intact
+    assert ws["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
+    assert storage.load_session()["items"]["i1"]["description"] == "Сильный персонаж\nТоп выбор"
 
 
 def test_web_search_parsing_and_download_with_fallback(tmp_path: Path) -> None:

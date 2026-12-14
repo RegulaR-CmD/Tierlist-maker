@@ -192,7 +192,15 @@ def build_config_payload(
     else:
         unplaced_out = ordered_all_ids
 
-    items_list = [normalized["items"][sid] for sid in ordered_all_ids if sid in normalized["items"]]
+    items_list: list[dict[str, str]] = []
+    for sid in ordered_all_ids:
+        item = normalized["items"].get(sid)
+        if not item:
+            continue
+        if include_placements_bool:
+            items_list.append(dict(item))
+        else:
+            items_list.append({"id": item["id"], "dataUrl": item["dataUrl"]})
 
     return {
         "schemaVersion": 1,
@@ -361,5 +369,5 @@ class PortableStorage:
         meta = self.save_cached_config(payload)
         return {
             "meta": meta,
-            "state": ws,
+            "state": normalize_workspace_state(payload, normalize_images=False),
         }
